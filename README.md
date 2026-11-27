@@ -47,6 +47,8 @@ cd C:\Projects\Perso\couppair
 npm run android
 ```
 
+The npm command first runs a non-clean Android prebuild to apply the project's config plugins while preserving native caches. On Windows, `withWindowsNativeBuild` automatically configures CMake to keep generated filenames below the 260-character limit. This applies to debug builds as well as preview APKs.
+
 Android Studio/SDK and a connected phone or emulator are needed for local builds. Open **Settings → Floating dragon over other apps**. Allow **Display over other apps**, return to couppair, allow companion notifications, then tap **Start floating dragon**. Press Home to see it above other apps. Drag to move, tap to reopen couppair, close with the bubble's X, or tap **Stop dragon** in its notification. Android 8 or later is required.
 
 The floating view uses a transparent snapshot of your saved 3D dragon, with gentle movement. It is not a live interactive 3D scene outside the app. Reopen the companion screen and use **Update floating dragon** after changing your design. Reduced motion is respected when starting/updating. It stops on lock/screen off, permission revocation, removal of the app task, disconnect, or data deletion; it never auto-starts after a reboot or kill. Some protected screens and device manufacturers may suppress overlays.
@@ -54,14 +56,14 @@ The floating view uses a transparent snapshot of your saved 3D dragon, with gent
 For a standalone preview APK with embedded JavaScript:
 
 ```powershell
-npx expo prebuild --platform android --no-install
+npx expo prebuild --platform android --no-install --no-clean
 cd android
 .\gradlew.bat :app:assembleRelease "-PreactNativeArchitectures=arm64-v8a,x86_64" --init-script ..\tools\windows-native.gradle --max-workers=2
 ```
 
 The generated template signs this local preview with the Android debug key. It is not a store release. The APK is generated under `android/app/build/outputs/apk/release/`. Production distribution requires your own signing setup and review of the foreground service declaration.
 
-The Windows init script keeps CMake object paths below 260 characters, avoiding Ninja path-length failures without editing dependencies or generated Android files. It also limits C++ compilation to two jobs per native build. It has no effect on other operating systems. Limiting Gradle workers reduces memory use further while building alongside an emulator.
+The Windows init script also supplies the filename limit and limits C++ compilation to two jobs per native build. It remains useful for direct preview builds. These settings have no effect on other operating systems. Limiting Gradle workers reduces memory use further while building alongside an emulator.
 
 ## Troubleshooting native 3D startup
 
