@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "scheme": "couppair",
+    "slug": "couppair",
+    "ios": {
+      "bundleIdentifier": "com.couppair.app",
+      "supportsTablet": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "android": {
+      "package": "com.couppair.app"
+    },
+    "name": "couppair",
+    "userInterfaceStyle": "automatic",
+    "experiments": {
+      "typedRoutes": true
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "locationWhenInUsePermission": "Read your location only when you choose a one-time local preview."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "photosPermission": "Choose photos to keep in your local memories.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-sharing",
+      "expo-font",
+      "expo-asset"
+    ]
+  }
+}

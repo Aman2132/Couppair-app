@@ -1,0 +1,16 @@
+// Keep Ninja object paths below the Windows path limit without editing generated
+// Android projects or dependencies. Use with Gradle's --init-script option.
+if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+  gradle.beforeProject { project ->
+    ['com.android.application', 'com.android.library'].each { pluginId ->
+      project.plugins.withId(pluginId) {
+        project.extensions.getByName('android').defaultConfig.externalNativeBuild.cmake.arguments.addAll([
+          '-DCMAKE_OBJECT_PATH_MAX=259',
+          '-DCMAKE_JOB_POOLS=couppair_compile=2;couppair_link=1',
+          '-DCMAKE_JOB_POOL_COMPILE=couppair_compile',
+          '-DCMAKE_JOB_POOL_LINK=couppair_link'
+        ])
+      }
+    }
+  }
+}

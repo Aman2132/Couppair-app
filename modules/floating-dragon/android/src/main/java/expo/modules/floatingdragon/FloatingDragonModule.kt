@@ -1,0 +1,93 @@
+package expo.modules.floatingdragon
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.graphics.BitmapFactory
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+
+class FloatingDragonModule : Module() {
+  private fun context(): Context = appContext.reactContext ?: error("The app is not ready.")
+
+  override fun definition() = ModuleDefinition {
+    Name("FloatingDragon")
+
+    AsyncFunction("getStatusAsync") {
+      val ctx = context()
+      if (Build.VERSION.SDK_INT < 26) return@AsyncFunction mapOf("available" to false, "overlayAllowed" to false, "notificationsAllowed" to false, "running" to false)
+      mapOf(
+        "available" to true,
+        "overlayAllowed" to Settings.canDrawOverlays(ctx),
+        "notificationsAllowed" to notificationsAllowed(ctx),
+        "running" to FloatingDragonService.running,
+        "error" to FloatingDragonService.lastError
+      )
+    }
+
+    AsyncFunction("openPermissionAsync") {
+      val ctx = context()
+      ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    AsyncFunction("startAsync").SuspendBody { uri: String, name: String, reducedMotion: Boolean ->
+      if (Build.VERSION.SDK_INT < 26) error("The floating companion requires Android 8 or newer.")
+      val ctx = context()
+      check(Settings.canDrawOverlays(ctx)) { "Allow Display over other apps first." }
+      check(notificationsAllowed(ctx)) { "Allow couppair notifications so you can always stop the companion." }
+      withContext(Dispatchers.Main) {
+        val activity = appContext.currentActivity
+        check(activity is LifecycleOwner && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) { "Open couppair before starting the floating companion." }
+      }
+      val source = File(Uri.parse(uri).path ?: error("No dragon image was captured.")).canonicalFile
+      check(Uri.parse(uri).scheme == "file" && source.path.startsWith(ctx.cacheDir.canonicalPath + File.separator)) { "The dragon image must be in the app cache." }
+      check(source.isFile && source.length() in 1L..4_194_304L) { "The dragon image could not be read." }
+      val dimensions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(source.path, dimensions)
+      check(dimensions.outWidth in 1..2048 && dimensions.outHeight in 1..2048) { "The dragon preview is too large or invalid." }
+      source.copyTo(File(ctx.cacheDir, FloatingDragonService.IMAGE_NAME), overwrite = true)
+      FloatingDragonService.lastError = null
+      withContext(Dispatchers.Main) {
+        ctx.startForegroundService(Intent(ctx, FloatingDragonService::class.java).apply {
+          putExtra("name", name.take(30))
+          putExtra("reducedMotion", reducedMotion)
+        })
+      }
+      for (attempt in 0 until 50) {
+        delay(100)
+        FloatingDragonService.lastError?.let { error(it) }
+        if (FloatingDragonService.running) return@SuspendBody null
+      }
+      ctx.stopService(Intent(ctx, FloatingDragonService::class.java))
+      error("The floating companion did not start. Reopen couppair and try again.")
+    }
+
+    AsyncFunction("stopAsync").SuspendBody { ->
+      if (Build.VERSION.SDK_INT < 26) return@SuspendBody null
+      val ctx = context()
+      ctx.stopService(Intent(ctx, FloatingDragonService::class.java))
+      for (attempt in 0 until 20) {
+        if (!FloatingDragonService.running) break
+        delay(50)
+      }
+      File(ctx.cacheDir, FloatingDragonService.IMAGE_NAME).delete()
+    }
+  }
+
+  private fun notificationsAllowed(ctx: Context): Boolean {
+    if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+    val manager = ctx.getSystemService(NotificationManager::class.java)
+    return manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel("floating-dragon")?.importance != NotificationManager.IMPORTANCE_NONE)
+  }
+}
