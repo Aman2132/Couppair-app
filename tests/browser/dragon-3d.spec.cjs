@@ -81,5 +81,13 @@ test("renders real 3D geometry, rotates, and updates every design option", async
     page.getByRole("button", { name: "Start floating dragon", exact: true }),
   ).toHaveCount(0);
   await expect(page.locator("canvas").filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await expect(
+    page.getByText("3D unavailable - showing 2D fallback"),
+  ).toHaveCount(0);
+  await page.screenshot({
+    path: "artifacts/floating-glossy-preview.png",
+    fullPage: true,
+  });
   expect(errors).toEqual([]);
 });

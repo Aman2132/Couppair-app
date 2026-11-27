@@ -105,11 +105,13 @@ export default function FloatingCompanion() {
         size={260}
         visibleOn="/floating"
         capture={capture}
+        glossy
       />
       <Card>
         <Copy>
-          Your saved dragon can float over other Android apps. Drag to move it,
-          tap it to reopen couppair, or use its close button to stop.
+          Your little dragon can float over other Android apps. Drag to move it,
+          tap for a happy hop and a heart, or use its close button to stop. Tap
+          the companion notification to reopen couppair.
         </Copy>
         <Copy muted>
           The bubble uses a snapshot rendered from your 3D design, with gentle

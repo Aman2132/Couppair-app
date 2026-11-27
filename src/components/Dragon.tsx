@@ -36,6 +36,7 @@ export function Dragon({
   interactive = false,
   visibleOn = "/",
   capture,
+  glossy = false,
 }: {
   design: DragonDesign;
   size?: number;
@@ -45,6 +46,7 @@ export function Dragon({
   interactive?: boolean;
   visibleOn?: string;
   capture?: CaptureRequest;
+  glossy?: boolean;
 }) {
   const [yaw, setYaw] = useState(-0.32);
   const [systemReduced, setSystemReduced] = useState(true);
@@ -104,6 +106,7 @@ export function Dragon({
                 design={design}
                 mood={mood}
                 yaw={yaw}
+                glossy={glossy}
                 animate={animate && !reducedMotion && !systemReduced}
               />
               <CaptureDragon request={capture} />

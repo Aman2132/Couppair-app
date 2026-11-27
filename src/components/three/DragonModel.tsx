@@ -1,8 +1,15 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { CatmullRomCurve3, DoubleSide, Group, Shape, Vector3 } from "three";
 import { useFrame, useThree } from "./renderer";
 import type { DragonDesign, Mood } from "../../domain/models";
 type Point = [number, number, number];
+const CompanionFinish = createContext(false);
 function Ball({
   at,
   scale = [1, 1, 1],
@@ -14,14 +21,25 @@ function Ball({
   color: string;
   shiny?: boolean;
 }) {
+  const glossy = useContext(CompanionFinish);
   return (
     <mesh position={at} scale={scale}>
       <sphereGeometry args={[1, 28, 20]} />
-      <meshStandardMaterial
-        color={color}
-        roughness={shiny ? 0.19 : 0.75}
-        metalness={shiny ? 0.08 : 0}
-      />
+      {glossy ? (
+        <meshPhysicalMaterial
+          color={color}
+          roughness={shiny ? 0.16 : 0.3}
+          metalness={0.035}
+          clearcoat={0.8}
+          clearcoatRoughness={0.16}
+        />
+      ) : (
+        <meshStandardMaterial
+          color={color}
+          roughness={shiny ? 0.19 : 0.75}
+          metalness={shiny ? 0.08 : 0}
+        />
+      )}
     </mesh>
   );
 }
@@ -34,6 +52,7 @@ function Stroke({
   color: string;
   radius?: number;
 }) {
+  const glossy = useContext(CompanionFinish);
   const curve = useMemo(
     () => new CatmullRomCurve3(points.map((p) => new Vector3(...p))),
     [points],
@@ -41,7 +60,7 @@ function Stroke({
   return (
     <mesh>
       <tubeGeometry args={[curve, 20, radius, 7, false]} />
-      <meshStandardMaterial color={color} roughness={0.7} />
+      <meshStandardMaterial color={color} roughness={glossy ? 0.3 : 0.7} />
     </mesh>
   );
 }
@@ -122,6 +141,7 @@ function Heart({
   );
 }
 function Wing({ side, design: d }: { side: number; design: DragonDesign }) {
+  const glossy = useContext(CompanionFinish);
   const shape = useMemo(() => {
     const s = new Shape();
     s.moveTo(0, 0);
@@ -159,7 +179,7 @@ function Wing({ side, design: d }: { side: number; design: DragonDesign }) {
         <meshStandardMaterial
           color={d.body}
           side={DoubleSide}
-          roughness={0.8}
+          roughness={glossy ? 0.32 : 0.8}
         />
       </mesh>
       <mesh position={[0.03, 0.04, 0.13]} scale={0.81}>
@@ -167,7 +187,7 @@ function Wing({ side, design: d }: { side: number; design: DragonDesign }) {
         <meshStandardMaterial
           color={d.accent}
           side={DoubleSide}
-          roughness={0.85}
+          roughness={glossy ? 0.38 : 0.85}
         />
       </mesh>
       <Stroke
@@ -319,11 +339,13 @@ export function DragonModel({
   mood,
   yaw,
   animate,
+  glossy = false,
 }: {
   design: DragonDesign;
   mood: Mood;
   yaw: number;
   animate: boolean;
+  glossy?: boolean;
 }) {
   const root = useRef<Group>(null);
   const leftWing = useRef<Group>(null);
@@ -349,11 +371,18 @@ export function DragonModel({
     d.eyes === "sleepy" || ["Tired", "Sad", "Need space"].includes(mood);
   const sad = mood === "Sad" || mood === "Stressed";
   return (
-    <>
+    <CompanionFinish.Provider value={glossy}>
       <ambientLight intensity={0.8} />
       <hemisphereLight args={["#FFF6E6", "#627566", 1.8]} />
       <directionalLight position={[-3, 5, 6]} intensity={3} color="#FFF4DE" />
       <directionalLight position={[4, 2, -4]} intensity={2.2} color="#D5E6F2" />
+      {glossy && (
+        <directionalLight
+          position={[2, 4, 5]}
+          intensity={1.8}
+          color="#FFFFFF"
+        />
+      )}
       <mesh
         position={[0, -0.13, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -543,6 +572,6 @@ export function DragonModel({
         ))}
         <Accessories design={d} />
       </group>
-    </>
+    </CompanionFinish.Provider>
   );
 }
