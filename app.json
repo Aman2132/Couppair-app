@@ -2,6 +2,7 @@
   "expo": {
     "scheme": "couppair",
     "slug": "couppair",
+    "icon": "./assets/couppair-dragon-icon.png",
     "ios": {
       "bundleIdentifier": "com.couppair.app",
       "supportsTablet": true
@@ -13,7 +14,12 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "android": {
-      "package": "com.couppair.app"
+      "package": "com.couppair.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/couppair-dragon-adaptive.png",
+        "backgroundColor": "#FFF6E6",
+        "monochromeImage": "./assets/couppair-dragon-monochrome.png"
+      }
     },
     "name": "couppair",
     "userInterfaceStyle": "automatic",
@@ -27,7 +33,7 @@
         {
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
-          "locationWhenInUsePermission": "Read your location only when you choose a one-time local preview."
+          "locationWhenInUsePermission": "Use your location while browsing the map to find nearby date spots, or for a one-time local preview. No background tracking."
         }
       ],
       [
@@ -41,7 +47,8 @@
       "expo-sharing",
       "expo-font",
       "expo-asset",
-      "./plugins/withWindowsNativeBuild.js"
+      "./plugins/withWindowsNativeBuild.js",
+      "expo-dev-client"
     ]
   }
 }

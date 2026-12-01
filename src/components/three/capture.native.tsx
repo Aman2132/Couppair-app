@@ -2,38 +2,40 @@ import { useEffect } from "react";
 import { GLView, type ExpoWebGLRenderingContext } from "expo-gl";
 import { useThree } from "./renderer";
 import { File } from "expo-file-system";
-export interface CaptureRequest {
-  id: number;
-  complete: (uri: string) => void;
-  fail: (error: Error) => void;
-}
+import {
+  captureCompanionFrames,
+  type CaptureRequest,
+} from "./companionExpressions";
+export type { CaptureRequest } from "./companionExpressions";
 export function CaptureDragon({ request }: { request?: CaptureRequest }) {
   const { gl, scene, camera } = useThree();
   useEffect(() => {
     if (!request) return;
     let cancelled = false;
+    const dispose = (uri: string) => {
+      const file = new File(uri);
+      if (file.exists) file.delete();
+    };
     const timer = setTimeout(() => {
-      void Promise.resolve()
-        .then(() => {
+      void captureCompanionFrames(
+        scene,
+        async () => {
           gl.render(scene, camera);
-          return GLView.takeSnapshotAsync(
+          const snapshot = await GLView.takeSnapshotAsync(
             gl.getContext() as ExpoWebGLRenderingContext,
-            // Android's snapshot encoder already corrects the GL framebuffer
-            // orientation by default. Flipping again makes the bubble inverted.
+            // Android already corrects framebuffer orientation by default.
             { format: "png", flip: false },
           );
-        })
-        .then((snapshot) => {
-          if (cancelled) {
-            if (typeof snapshot.uri === "string") {
-              const file = new File(snapshot.uri);
-              if (file.exists) file.delete();
-            }
-            return;
-          }
           if (typeof snapshot.uri !== "string")
             throw new Error("No image was returned.");
-          request.complete(snapshot.uri);
+          return snapshot.uri;
+        },
+        !!request.emotions,
+        () => cancelled,
+        dispose,
+      )
+        .then((uris) => {
+          request.complete(uris[0], uris.slice(1));
         })
         .catch(() => {
           if (!cancelled)
@@ -42,6 +44,9 @@ export function CaptureDragon({ request }: { request?: CaptureRequest }) {
                 "The dragon preview could not be captured. Try again after it finishes loading.",
               ),
             );
+        })
+        .finally(() => {
+          if (!cancelled) gl.render(scene, camera);
         });
     }, 100);
     return () => {

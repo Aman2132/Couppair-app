@@ -4,15 +4,6 @@ import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { Platform, Share } from "react-native";
 import { AppState, uid } from "../domain/models";
-export interface MapProvider {
-  configured: boolean;
-  description: string;
-}
-export const mapProvider: MapProvider = {
-  configured: false,
-  description:
-    "Saved places are ready. A map provider has not been connected yet.",
-};
 export interface PairingService {
   createCode(): string;
   mode: "local-demo";

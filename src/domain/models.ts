@@ -91,6 +91,7 @@ export interface AppState {
   places: Place[];
   memories: Memory[];
   preferences: {
+    mapLocationConsent?: boolean;
     reducedMotion: boolean;
     dark: boolean;
     notifications: NotificationPreferences;
@@ -177,6 +178,7 @@ export function initialState(): AppState {
       },
     ],
     preferences: {
+      mapLocationConsent: false,
       reducedMotion: false,
       dark: false,
       notifications: {

@@ -80,11 +80,27 @@ test("renders real 3D geometry, rotates, and updates every design option", async
   await expect(
     page.getByRole("button", { name: "Start floating dragon", exact: true }),
   ).toHaveCount(0);
-  await expect(page.locator("canvas").filter({ visible: true })).toHaveCount(1);
+  const floatingCanvas = page.locator("canvas").filter({ visible: true });
+  await expect(floatingCanvas).toHaveCount(1);
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(
     page.getByText("3D unavailable - showing 2D fallback"),
   ).toHaveCount(0);
+  await expect(page.getByText(/close button/i)).toHaveCount(0);
+  await expect(page.getByText("Expression: neutral")).toBeVisible();
+  let previousFace = await floatingCanvas.screenshot();
+  for (const face of ["happy", "wink", "surprised"]) {
+    await page
+      .getByRole("button", { name: "Try another face", exact: true })
+      .click();
+    await expect(page.getByText(`Expression: ${face}`)).toBeVisible();
+    await expect
+      .poll(async () =>
+        (await floatingCanvas.screenshot()).equals(previousFace),
+      )
+      .toBe(false);
+    previousFace = await floatingCanvas.screenshot();
+  }
   await page.screenshot({
     path: "artifacts/floating-glossy-preview.png",
     fullPage: true,

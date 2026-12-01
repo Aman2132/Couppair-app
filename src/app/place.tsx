@@ -14,11 +14,21 @@ import { Place, PlaceStatus, uid } from "../domain/models";
 import { useNest } from "../state/store";
 import { validDate } from "../domain/dates";
 export default function PlaceEditor() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, suggestedTitle, suggestedNote } = useLocalSearchParams<{
+    id?: string;
+    suggestedTitle?: string;
+    suggestedNote?: string;
+  }>();
   const { state, update, notify } = useNest();
   const existing = state.places.find((p) => p.id === id);
-  const [title, setTitle] = useState(existing?.title || "");
-  const [note, setNote] = useState(existing?.note || "");
+  const [title, setTitle] = useState(
+    existing?.title ||
+      (typeof suggestedTitle === "string" ? suggestedTitle.slice(0, 90) : ""),
+  );
+  const [note, setNote] = useState(
+    existing?.note ||
+      (typeof suggestedNote === "string" ? suggestedNote.slice(0, 250) : ""),
+  );
   const [date, setDate] = useState(existing?.date || "");
   const [status, setStatus] = useState<PlaceStatus>(existing?.status || "idea");
   const [confirm, setConfirm] = useState(false);

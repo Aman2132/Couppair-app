@@ -11,7 +11,7 @@
       android:foregroundServiceType="specialUse">
       <property
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-        android:value="User-started floating dragon companion, draggable above other apps, with an always-visible close control and notification stop action. No tracking or screen reading." />
+        android:value="User-started floating dragon companion, draggable above other apps, with a notification stop action and in-app stop control. No tracking or screen reading." />
     </service>
   </application>
 </manifest>

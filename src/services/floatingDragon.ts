@@ -11,6 +11,11 @@ interface FloatingModule {
   getStatusAsync(): Promise<FloatingStatus>;
   openPermissionAsync(): Promise<void>;
   startAsync(uri: string, name: string, reducedMotion: boolean): Promise<void>;
+  startExpressionsAsync?(
+    uris: string[],
+    name: string,
+    reducedMotion: boolean,
+  ): Promise<void>;
   stopAsync(): Promise<void>;
 }
 // Optional lookup keeps Expo Go, web and iOS fully usable without this module.
@@ -50,10 +55,21 @@ export async function startFloatingDragon(
   uri: string,
   name: string,
   reducedMotion: boolean,
+  emotionUris: string[] = [],
 ) {
   if (!native)
     throw new Error("This feature needs an Android development build.");
-  await native.startAsync(uri, name, reducedMotion);
+  if (emotionUris.length) {
+    if (!native.startExpressionsAsync)
+      throw new Error(
+        "Rebuild couppair with npm run android to enable the new facial expressions.",
+      );
+    await native.startExpressionsAsync(
+      [uri, ...emotionUris],
+      name,
+      reducedMotion,
+    );
+  } else await native.startAsync(uri, name, reducedMotion);
 }
 export async function stopFloatingDragon() {
   await native?.stopAsync();

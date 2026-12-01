@@ -4,6 +4,7 @@ import { File } from "expo-file-system";
 import { Button, Card, Copy, Eyebrow, Screen, Title } from "../components/ui";
 import { Dragon } from "../components/Dragon";
 import type { CaptureRequest } from "../components/three/capture";
+import { COMPANION_EXPRESSIONS } from "../components/three/companionExpressions";
 import { closeEditor } from "../services/navigation";
 import {
   allowFloatingNotifications,
@@ -21,6 +22,7 @@ export default function FloatingCompanion() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [capture, setCapture] = useState<CaptureRequest>();
+  const [face, setFace] = useState(0);
   const refresh = useCallback(() => {
     void floatingStatus()
       .then(setStatus)
@@ -49,7 +51,7 @@ export default function FloatingCompanion() {
       setError(
         "The 3D preview was not ready. Wait for your dragon to appear, then try again.",
       );
-    }, 12000);
+    }, 20000);
     return () => clearTimeout(timer);
   }, [capture]);
 
@@ -58,18 +60,24 @@ export default function FloatingCompanion() {
     setError("");
     setCapture({
       id: Date.now(),
+      emotions: true,
       fail: (e) => {
         setError(e.message);
         setCapture(undefined);
         setBusy(false);
       },
-      complete: (uri) => {
+      complete: (uri, emotionUris = []) => {
         setCapture(undefined);
         void (async () => {
           const motion =
             state.preferences.reducedMotion ||
             (await AccessibilityInfo.isReduceMotionEnabled());
-          await startFloatingDragon(uri, state.profile.dragon.name, motion);
+          await startFloatingDragon(
+            uri,
+            state.profile.dragon.name,
+            motion,
+            emotionUris,
+          );
         })()
           .catch((e) =>
             setError(
@@ -79,9 +87,15 @@ export default function FloatingCompanion() {
             ),
           )
           .finally(() => {
-            if (Platform.OS === "android" && uri.startsWith("file:")) {
-              const file = new File(uri);
-              if (file.exists) file.delete();
+            for (const captured of [uri, ...emotionUris]) {
+              if (Platform.OS === "android" && captured.startsWith("file:")) {
+                try {
+                  const file = new File(captured);
+                  if (file.exists) file.delete();
+                } catch {
+                  /* Best-effort temporary capture cleanup. */
+                }
+              }
             }
             setBusy(false);
             refresh();
@@ -106,12 +120,22 @@ export default function FloatingCompanion() {
         visibleOn="/floating"
         capture={capture}
         glossy
+        expression={COMPANION_EXPRESSIONS[face]}
       />
+      <Button
+        secondary
+        title="Try another face"
+        disabled={busy}
+        onPress={() => setFace((v) => (v + 1) % COMPANION_EXPRESSIONS.length)}
+      />
+      <Copy muted>Expression: {COMPANION_EXPRESSIONS[face]}</Copy>
       <Card>
         <Copy>
-          Your little dragon can float over other Android apps. Drag to move it,
-          tap for a happy hop and a heart, or use its close button to stop. Tap
-          the companion notification to reopen couppair.
+          Your little dragon can float over other Android apps. Drag to move it;
+          release to snap to the nearest side. While dragging, drop it on the
+          bottom × to remove it. Tap to see happy, winking and surprised faces.
+          Tap the companion notification to reopen couppair, or choose Stop
+          dragon there to stop it.
         </Copy>
         <Copy muted>
           The bubble uses a snapshot rendered from your 3D design, with gentle
@@ -211,7 +235,7 @@ export default function FloatingCompanion() {
               void stopFloatingDragon()
                 .catch(() =>
                   setError(
-                    "Could not stop the companion. Use the close button on the bubble.",
+                    "Could not stop the companion. Choose Stop dragon in the companion notification.",
                   ),
                 )
                 .finally(() => {

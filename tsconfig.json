@@ -4,15 +4,6 @@
     "strict": true,
     "allowImportingTsExtensions": true
   },
-  "exclude": [
-    "node_modules",
-    "tests",
-    "dist"
-  ],
-  "include": [
-    "**/*.ts",
-    "**/*.tsx",
-    ".expo/types/**/*.ts",
-    "expo-env.d.ts"
-  ]
+  "exclude": ["node_modules", "tests", "dist"],
+  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
 }

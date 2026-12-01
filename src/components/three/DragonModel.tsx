@@ -8,8 +8,50 @@ import React, {
 import { CatmullRomCurve3, DoubleSide, Group, Shape, Vector3 } from "three";
 import { useFrame, useThree } from "./renderer";
 import type { DragonDesign, Mood } from "../../domain/models";
+import {
+  COMPANION_EXPRESSIONS,
+  expressionGroupName,
+  type CompanionExpression,
+} from "./companionExpressions";
 type Point = [number, number, number];
 const CompanionFinish = createContext(false);
+function Surface({
+  color,
+  roughness = 0.75,
+  metalness = 0,
+  glossRoughness = 0.11,
+  glossMetalness = 0.06,
+  doubleSided = false,
+}: {
+  color: string;
+  roughness?: number;
+  metalness?: number;
+  glossRoughness?: number;
+  glossMetalness?: number;
+  doubleSided?: boolean;
+}) {
+  const glossy = useContext(CompanionFinish);
+  const side = doubleSided ? DoubleSide : undefined;
+  return glossy ? (
+    <meshPhysicalMaterial
+      color={color}
+      side={side}
+      roughness={glossRoughness}
+      metalness={glossMetalness}
+      clearcoat={1}
+      clearcoatRoughness={0.04}
+      reflectivity={1}
+      ior={1.65}
+    />
+  ) : (
+    <meshStandardMaterial
+      color={color}
+      side={side}
+      roughness={roughness}
+      metalness={metalness}
+    />
+  );
+}
 function Ball({
   at,
   scale = [1, 1, 1],
@@ -21,25 +63,16 @@ function Ball({
   color: string;
   shiny?: boolean;
 }) {
-  const glossy = useContext(CompanionFinish);
   return (
     <mesh position={at} scale={scale}>
       <sphereGeometry args={[1, 28, 20]} />
-      {glossy ? (
-        <meshPhysicalMaterial
-          color={color}
-          roughness={shiny ? 0.16 : 0.3}
-          metalness={0.035}
-          clearcoat={0.8}
-          clearcoatRoughness={0.16}
-        />
-      ) : (
-        <meshStandardMaterial
-          color={color}
-          roughness={shiny ? 0.19 : 0.75}
-          metalness={shiny ? 0.08 : 0}
-        />
-      )}
+      <Surface
+        color={color}
+        roughness={shiny ? 0.19 : 0.75}
+        metalness={shiny ? 0.08 : 0}
+        glossRoughness={shiny ? 0.05 : 0.11}
+        glossMetalness={shiny ? 0.1 : 0.06}
+      />
     </mesh>
   );
 }
@@ -52,7 +85,6 @@ function Stroke({
   color: string;
   radius?: number;
 }) {
-  const glossy = useContext(CompanionFinish);
   const curve = useMemo(
     () => new CatmullRomCurve3(points.map((p) => new Vector3(...p))),
     [points],
@@ -60,7 +92,7 @@ function Stroke({
   return (
     <mesh>
       <tubeGeometry args={[curve, 20, radius, 7, false]} />
-      <meshStandardMaterial color={color} roughness={glossy ? 0.3 : 0.7} />
+      <Surface color={color} roughness={0.7} glossRoughness={0.13} />
     </mesh>
   );
 }
@@ -101,7 +133,12 @@ function Star({
           },
         ]}
       />
-      <meshStandardMaterial color={color} roughness={0.4} />
+      <Surface
+        color={color}
+        roughness={0.4}
+        glossRoughness={0.08}
+        glossMetalness={0.18}
+      />
     </mesh>
   );
 }
@@ -136,12 +173,11 @@ function Heart({
           },
         ]}
       />
-      <meshStandardMaterial color={color} roughness={0.65} />
+      <Surface color={color} roughness={0.65} glossRoughness={0.11} />
     </mesh>
   );
 }
 function Wing({ side, design: d }: { side: number; design: DragonDesign }) {
-  const glossy = useContext(CompanionFinish);
   const shape = useMemo(() => {
     const s = new Shape();
     s.moveTo(0, 0);
@@ -176,18 +212,20 @@ function Wing({ side, design: d }: { side: number; design: DragonDesign }) {
             },
           ]}
         />
-        <meshStandardMaterial
+        <Surface
           color={d.body}
-          side={DoubleSide}
-          roughness={glossy ? 0.32 : 0.8}
+          doubleSided
+          roughness={0.8}
+          glossRoughness={0.13}
         />
       </mesh>
       <mesh position={[0.03, 0.04, 0.13]} scale={0.81}>
         <shapeGeometry args={[shape]} />
-        <meshStandardMaterial
+        <Surface
           color={d.accent}
-          side={DoubleSide}
-          roughness={glossy ? 0.38 : 0.85}
+          doubleSided
+          roughness={0.85}
+          glossRoughness={0.15}
         />
       </mesh>
       <Stroke
@@ -214,7 +252,7 @@ function Accessories({ design: d }: { design: DragonDesign }) {
             scale={[1, 0.8, 1]}
           >
             <torusGeometry args={[0.55, 0.13, 12, 44]} />
-            <meshStandardMaterial color="#BB705C" roughness={0.9} />
+            <Surface color="#BB705C" roughness={0.9} glossRoughness={0.18} />
           </mesh>
           <Ball
             at={[0.43, 0.95, 0.48]}
@@ -334,18 +372,153 @@ function Accessories({ design: d }: { design: DragonDesign }) {
     </>
   );
 }
+function Face({
+  expression = "neutral",
+  sleepy,
+  sad,
+  mood,
+}: {
+  expression?: CompanionExpression;
+  sleepy: boolean;
+  sad: boolean;
+  mood: Mood;
+}) {
+  const happy = expression === "happy";
+  const winkMode = expression === "wink";
+  const surprised = expression === "surprised";
+  return (
+    <>
+      {[-1, 1].map((side) => {
+        const wink = winkMode && side === -1;
+        const closed = happy || wink || (expression === "neutral" && sleepy);
+        const rosy = happy || wink;
+        return (
+          <group key={side}>
+            <Ball
+              at={[side * 0.58, 1.97, 0.48]}
+              scale={[rosy ? 0.175 : 0.14, rosy ? 0.095 : 0.085, 0.045]}
+              color={rosy ? "#E696A2" : "#D89A90"}
+            />
+            {closed ? (
+              <Stroke
+                points={[
+                  [side * 0.24, 2.15, 0.615],
+                  [side * 0.36, happy || wink ? 2.275 : 2.11, 0.625],
+                  [side * 0.48, 2.15, 0.56],
+                ]}
+                color="#34423A"
+                radius={happy || wink ? 0.038 : 0.028}
+              />
+            ) : (
+              <>
+                <Ball
+                  at={[side * 0.36, 2.17, 0.54]}
+                  scale={[0.145, surprised ? 0.23 : 0.19, 0.09]}
+                  color="#FFF9ED"
+                />
+                <Ball
+                  at={[side * 0.36, 2.16, 0.617]}
+                  scale={[
+                    surprised ? 0.07 : 0.095,
+                    surprised ? 0.1 : 0.135,
+                    0.045,
+                  ]}
+                  color="#293B30"
+                  shiny
+                />
+                <Ball
+                  at={[side * 0.36 - 0.023, 2.21, 0.652]}
+                  scale={[0.032, 0.042, 0.022]}
+                  color="#FFFFFF"
+                  shiny
+                />
+              </>
+            )}
+            <Ball
+              at={[side * 0.16, 1.97, 0.795]}
+              scale={[0.033, 0.023, 0.014]}
+              color="#597352"
+            />
+            {(surprised || mood === "Excited") && (
+              <Stroke
+                points={[
+                  [side * 0.2, 2.46, 0.52],
+                  [side * 0.3, surprised ? 2.59 : 2.5, 0.53],
+                  [side * 0.4, 2.46, 0.49],
+                ]}
+                color="#597352"
+                radius={0.025}
+              />
+            )}
+          </group>
+        );
+      })}
+      {surprised ? (
+        <>
+          <Ball
+            at={[0, 1.72, 0.848]}
+            scale={[0.115, 0.11, 0.035]}
+            color="#34423A"
+          />
+          <Ball
+            at={[0, 1.665, 0.878]}
+            scale={[0.068, 0.032, 0.016]}
+            color="#E696A2"
+          />
+        </>
+      ) : (
+        <Stroke
+          points={[
+            [
+              happy ? -0.22 : winkMode ? -0.19 : -0.15,
+              expression === "neutral" && sad
+                ? 1.69
+                : winkMode
+                  ? 1.77
+                  : happy
+                    ? 1.76
+                    : 1.73,
+              0.815,
+            ],
+            [
+              0,
+              expression === "neutral"
+                ? sad
+                  ? 1.74
+                  : 1.68
+                : happy
+                  ? 1.6
+                  : 1.63,
+              0.85,
+            ],
+            [
+              happy ? 0.22 : 0.15,
+              expression === "neutral" && sad ? 1.69 : happy ? 1.76 : 1.73,
+              0.815,
+            ],
+          ]}
+          color="#46553C"
+          radius={expression === "neutral" ? 0.022 : 0.032}
+        />
+      )}
+    </>
+  );
+}
+
 export function DragonModel({
   design: d,
   mood,
   yaw,
   animate,
   glossy = false,
+  expression = "neutral",
 }: {
   design: DragonDesign;
   mood: Mood;
   yaw: number;
   animate: boolean;
   glossy?: boolean;
+  expression?: CompanionExpression;
 }) {
   const root = useRef<Group>(null);
   const leftWing = useRef<Group>(null);
@@ -355,7 +528,7 @@ export function DragonModel({
   useEffect(() => {
     elapsed.current = 0;
     invalidate();
-  }, [animate, mood, invalidate]);
+  }, [animate, mood, d, yaw, glossy, expression, invalidate]);
   useFrame((_, delta) => {
     if (!root.current) return;
     elapsed.current += Math.min(delta, 0.05);
@@ -377,11 +550,18 @@ export function DragonModel({
       <directionalLight position={[-3, 5, 6]} intensity={3} color="#FFF4DE" />
       <directionalLight position={[4, 2, -4]} intensity={2.2} color="#D5E6F2" />
       {glossy && (
-        <directionalLight
-          position={[2, 4, 5]}
-          intensity={1.8}
-          color="#FFFFFF"
-        />
+        <>
+          <directionalLight
+            position={[1.8, 4.2, 5.5]}
+            intensity={2.4}
+            color="#FFFFFF"
+          />
+          <directionalLight
+            position={[-2.4, 3, 5]}
+            intensity={1.3}
+            color="#FFFDF7"
+          />
+        </>
       )}
       <mesh
         position={[0, -0.13, 0]}
@@ -472,7 +652,11 @@ export function DragonModel({
                 rotation={[0, 0, -side * 0.2]}
               >
                 <coneGeometry args={[0.15, 0.54, 24]} />
-                <meshStandardMaterial color={d.accent} roughness={0.65} />
+                <Surface
+                  color={d.accent}
+                  roughness={0.65}
+                  glossRoughness={0.11}
+                />
               </mesh>
             ) : (
               <Stroke
@@ -495,71 +679,19 @@ export function DragonModel({
           scale={[0.44, 0.17, 0.25]}
           color={d.accent}
         />
-        {[-1, 1].map((side) => (
-          <group key={side}>
-            <Ball
-              at={[side * 0.58, 1.97, 0.48]}
-              scale={[0.14, 0.085, 0.04]}
-              color="#D89A90"
-            />
-            {sleepy ? (
-              <Stroke
-                points={[
-                  [side * 0.36 - 0.105, 2.15, 0.56],
-                  [side * 0.36, 2.11, 0.6],
-                  [side * 0.36 + 0.105, 2.15, 0.56],
-                ]}
-                color="#34423A"
-                radius={0.028}
-              />
-            ) : (
-              <>
-                <Ball
-                  at={[side * 0.36, 2.17, 0.54]}
-                  scale={[0.145, 0.19, 0.09]}
-                  color="#FFF9ED"
-                />
-                <Ball
-                  at={[side * 0.36, 2.16, 0.617]}
-                  scale={[0.095, 0.135, 0.045]}
-                  color="#293B30"
-                  shiny
-                />
-                <Ball
-                  at={[side * 0.36 - 0.023, 2.21, 0.652]}
-                  scale={[0.03, 0.04, 0.02]}
-                  color="#FFFFFF"
-                  shiny
-                />
-              </>
-            )}
-            <Ball
-              at={[side * 0.16, 1.97, 0.795]}
-              scale={[0.033, 0.023, 0.014]}
-              color="#597352"
-            />
-            {mood === "Excited" && (
-              <Stroke
-                points={[
-                  [side * 0.3 - 0.1, 2.46, 0.48],
-                  [side * 0.3, 2.5, 0.51],
-                  [side * 0.3 + 0.1, 2.46, 0.48],
-                ]}
-                color="#597352"
-                radius={0.022}
-              />
-            )}
-          </group>
-        ))}
-        <Stroke
-          points={[
-            [-0.15, sad ? 1.69 : 1.73, 0.81],
-            [0, sad ? 1.74 : 1.68, 0.84],
-            [0.15, sad ? 1.69 : 1.73, 0.81],
-          ]}
-          color="#46553C"
-          radius={0.022}
-        />
+        {glossy ? (
+          COMPANION_EXPRESSIONS.map((face) => (
+            <group
+              key={face}
+              name={expressionGroupName(face)}
+              visible={expression === face}
+            >
+              <Face expression={face} sleepy={sleepy} sad={sad} mood={mood} />
+            </group>
+          ))
+        ) : (
+          <Face sleepy={sleepy} sad={sad} mood={mood} />
+        )}
         {[0, 1, 2].map((i) => (
           <mesh
             key={i}
@@ -567,7 +699,7 @@ export function DragonModel({
             rotation={[-0.4, 0, 0]}
           >
             <coneGeometry args={[0.14 - i * 0.02, 0.29, 12]} />
-            <meshStandardMaterial color={d.accent} roughness={0.8} />
+            <Surface color={d.accent} roughness={0.8} glossRoughness={0.14} />
           </mesh>
         ))}
         <Accessories design={d} />

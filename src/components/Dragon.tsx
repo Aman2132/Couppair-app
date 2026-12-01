@@ -13,6 +13,7 @@ import { Dragon as FlatDragon } from "./DragonFallback";
 import { Canvas } from "./three/renderer";
 import { DragonModel } from "./three/DragonModel";
 import { CaptureDragon, type CaptureRequest } from "./three/capture";
+import type { CompanionExpression } from "./three/companionExpressions";
 
 class SceneBoundary extends Component<
   React.PropsWithChildren<{ fallback: React.ReactNode }>,
@@ -37,6 +38,7 @@ export function Dragon({
   visibleOn = "/",
   capture,
   glossy = false,
+  expression = "neutral",
 }: {
   design: DragonDesign;
   size?: number;
@@ -47,6 +49,7 @@ export function Dragon({
   visibleOn?: string;
   capture?: CaptureRequest;
   glossy?: boolean;
+  expression?: CompanionExpression;
 }) {
   const [yaw, setYaw] = useState(-0.32);
   const [systemReduced, setSystemReduced] = useState(true);
@@ -107,6 +110,7 @@ export function Dragon({
                 mood={mood}
                 yaw={yaw}
                 glossy={glossy}
+                expression={expression}
                 animate={animate && !reducedMotion && !systemReduced}
               />
               <CaptureDragon request={capture} />

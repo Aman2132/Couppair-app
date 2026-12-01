@@ -1,5 +1,6 @@
 // Keep Ninja object paths below the Windows path limit without editing generated
-// Android projects or dependencies. Use with Gradle's --init-script option.
+// Android projects or dependencies. Applied by withWindowsNativeBuild during
+// normal builds; also compatible with Gradle's --init-script option.
 if (System.getProperty('os.name').toLowerCase().contains('windows')) {
   gradle.beforeProject { project ->
     ['com.android.application', 'com.android.library'].each { pluginId ->

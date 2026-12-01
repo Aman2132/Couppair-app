@@ -48,6 +48,7 @@ function Shell() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="mood" />
           <Stack.Screen name="place" />
+          <Stack.Screen name="saved-places" />
           <Stack.Screen name="memory" />
           <Stack.Screen name="floating" />
         </Stack.Protected>
