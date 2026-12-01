@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import {
+  AppMode,
   AppState,
   PersonaRole,
   initialState,
@@ -20,6 +21,8 @@ type Update = (fn: (previous: AppState) => AppState) => void;
 
 const Context = createContext<{
   state: AppState;
+  isProduction: boolean;
+  setAppMode: (mode: AppMode) => void;
   update: Update;
   switchDevice: (target?: PersonaRole) => void;
   sendMoment: (label: string) => void;
@@ -139,8 +142,11 @@ export function NestProvider({ children }: React.PropsWithChildren) {
         seen: false,
       };
       if (notificationsAllowed(normalized.preferences.notifications)) {
+        const isProd = (normalized.mode ?? "test") === "production";
         setToast(
-          `${normalized.profile.dragon.name} delivered "${label}" to ${normalized.partner.name}'s phone! Switch devices to see it.`,
+          isProd
+            ? `${normalized.profile.dragon.name} sent "${label}" to ${normalized.partner.name}.`
+            : `${normalized.profile.dragon.name} delivered "${label}" to ${normalized.partner.name}'s phone! Switch devices to see it.`,
         );
       }
       return {
@@ -169,6 +175,20 @@ export function NestProvider({ children }: React.PropsWithChildren) {
     });
   };
 
+  const isProduction = (state.mode ?? "test") === "production";
+
+  const setAppMode = (mode: AppMode) => {
+    setState((prev) => ({
+      ...normalizeSimulationState(prev),
+      mode,
+    }));
+    setToast(
+      mode === "production"
+        ? "Production Mode active — simulation tools hidden."
+        : "Test Mode active — dual-device simulation enabled.",
+    );
+  };
+
   const reset = async () => {
     await stopFloatingDragon();
     await writes.current;
@@ -182,6 +202,8 @@ export function NestProvider({ children }: React.PropsWithChildren) {
     <Context.Provider
       value={{
         state,
+        isProduction,
+        setAppMode,
         update: setState,
         switchDevice,
         sendMoment,

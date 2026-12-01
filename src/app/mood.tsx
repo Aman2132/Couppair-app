@@ -27,7 +27,7 @@ export default function MoodScreen() {
 }
 
 function MoodEditor() {
-  const { state, update, notify } = useNest();
+  const { state, isProduction, update, notify } = useNest();
   const c = useColors();
   const activeRole = state.simulation?.activeDevice ?? "girl";
   const [entry, setEntry] = useState(state.profile.mood);
@@ -42,7 +42,11 @@ function MoodEditor() {
         right={
           <Badge
             icon="smile"
-            label={`${activeRole === "girl" ? "♀" : "♂"} ${state.profile.name || "MY"} CHECK-IN`}
+            label={
+              isProduction
+                ? "MY CHECK-IN"
+                : `${activeRole === "girl" ? "♀" : "♂"} ${state.profile.name || "MY"} CHECK-IN`
+            }
           />
         }
       />
@@ -57,8 +61,9 @@ function MoodEditor() {
       >
         <Title>Room for every feeling.</Title>
         <Copy muted style={{ textAlign: "center" }}>
-          Check in softly—{state.partner.name} will see your mood update right
-          on their phone.
+          {isProduction
+            ? `Check in softly so ${state.partner.name} knows how your day feels.`
+            : `Check in softly—${state.partner.name} will see your mood update right on their phone.`}
         </Copy>
         <Dragon
           design={state.profile.dragon}
@@ -173,7 +178,9 @@ function MoodEditor() {
             },
           }));
           notify(
-            `Check-in saved! Switch to ${state.partner.name}'s phone to see it live.`,
+            isProduction
+              ? "Your check-in is saved."
+              : `Check-in saved! Switch to ${state.partner.name}'s phone to see it live.`,
           );
           closeEditor("/");
         }}

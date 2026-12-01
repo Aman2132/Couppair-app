@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Share, StyleSheet, Text, View } from "react-native";
+import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import {
   Badge,
@@ -28,12 +28,15 @@ export default function Onboarding() {
 }
 
 function OnboardingContent() {
-  const { state, update, switchDevice, notify } = useNest();
+  const { state, isProduction, setAppMode, update, switchDevice, notify } =
+    useNest();
   const c = useColors();
   const activeRole = state.simulation?.activeDevice ?? "girl";
   const [name, setName] = useState(state.profile.name);
   const [code, setCode] = useState("");
   const [accepted, setAccepted] = useState(false);
+  const [authTab, setAuthTab] = useState<"signup" | "signin">("signup");
+  const [email, setEmail] = useState(state.account?.email ?? "");
 
   const create = () => {
     if (!name.trim()) {
@@ -59,7 +62,9 @@ function OnboardingContent() {
       !accepted
     ) {
       notify(
-        "Add your name, a code like CP-ABC123, and accept the demo pairing.",
+        isProduction
+          ? "Add your name, an invitation code like CP-ABC123, and accept pairing."
+          : "Add your name, a code like CP-ABC123, and accept the demo pairing.",
       );
       return;
     }
@@ -95,6 +100,23 @@ function OnboardingContent() {
     }));
   };
 
+  const continueWithEmail = () => {
+    const trimmed = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      notify("Enter a valid email address.");
+      return;
+    }
+    update((s) => ({
+      ...s,
+      account: { signedIn: true, email: trimmed, provider: "email" },
+    }));
+    notify(
+      authTab === "signup"
+        ? `Account created for ${trimmed}.`
+        : `Signed in as ${trimmed}.`,
+    );
+  };
+
   const heroColors: readonly [string, string] = c.isDark
     ? activeRole === "girl"
       ? ["#2A1728", "#132238"]
@@ -115,9 +137,11 @@ function OnboardingContent() {
           <Badge
             icon="heart"
             label={
-              activeRole === "girl"
-                ? "GIRL'S PHONE · NEST"
-                : "BOY'S PHONE · NEST"
+              isProduction
+                ? "COUPPAIR · PRIVATE NEST"
+                : activeRole === "girl"
+                  ? "GIRL'S PHONE · NEST"
+                  : "BOY'S PHONE · NEST"
             }
           />
           <View
@@ -152,17 +176,118 @@ function OnboardingContent() {
         </View>
       </GradientCard>
 
+      {isProduction && state.pairing.status !== "waiting" ? (
+        <Card style={{ gap: 12 }}>
+          <Row>
+            <IconCircle icon="mail" color={c.accent} bg={c.accentSoft} />
+            <View style={{ flex: 1 }}>
+              <Eyebrow color={c.accent}>ACCOUNT (OPTIONAL)</Eyebrow>
+              <Title small>
+                {state.account?.signedIn
+                  ? "Account ready"
+                  : authTab === "signup"
+                    ? "Create an account"
+                    : "Welcome back"}
+              </Title>
+            </View>
+          </Row>
+
+          {state.account?.signedIn ? (
+            <Row>
+              <Badge
+                icon="check-circle"
+                label={state.account.email}
+                color={c.emerald}
+                bg={c.isDark ? "#15372C" : "#DDFBEE"}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Use a different email"
+                onPress={() =>
+                  update((s) => ({
+                    ...s,
+                    account: { signedIn: false, email: "", provider: "guest" },
+                  }))
+                }
+              >
+                <Copy muted style={{ fontSize: 12, fontWeight: "700" }}>
+                  Change
+                </Copy>
+              </Pressable>
+            </Row>
+          ) : (
+            <>
+              <View
+                style={[
+                  styles.authTrack,
+                  { backgroundColor: c.isDark ? "#0F172A" : "#E2E8F0" },
+                ]}
+              >
+                {(
+                  [
+                    { id: "signup", label: "Create Account" },
+                    { id: "signin", label: "Sign In" },
+                  ] as const
+                ).map((item) => {
+                  const selected = authTab === item.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      onPress={() => setAuthTab(item.id)}
+                      style={[
+                        styles.authBtn,
+                        selected && { backgroundColor: c.card, elevation: 2 },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.authBtnText,
+                          { color: selected ? c.accent : c.muted },
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Field
+                label="Email address"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@example.com"
+                maxLength={80}
+              />
+              <Button
+                secondary
+                icon="mail"
+                title="Continue with Email"
+                onPress={continueWithEmail}
+              />
+              <Copy muted style={{ fontSize: 12 }}>
+                Guest nests work immediately on-device without signing in.
+              </Copy>
+            </>
+          )}
+        </Card>
+      ) : null}
+
       {state.pairing.status === "waiting" ? (
         <Card style={{ gap: 14 }}>
           <Row>
             <IconCircle
-              icon={partnerTriggeredInvite ? "mail" : "clock"}
+              icon={
+                !isProduction && partnerTriggeredInvite ? "mail" : "clock"
+              }
               color={c.accent}
               bg={c.accentSoft}
             />
             <View style={{ flex: 1 }}>
               <Eyebrow color={c.accent}>
-                {partnerTriggeredInvite
+                {!isProduction && partnerTriggeredInvite
                   ? `INVITE FROM ${state.partner.name.toUpperCase()}`
                   : "INVITATION READY"}
               </Eyebrow>
@@ -171,9 +296,11 @@ function OnboardingContent() {
           </Row>
 
           <Copy muted>
-            {partnerTriggeredInvite
-              ? `${state.partner.name} created a private nest and invited this phone! Confirm your name below and accept to pair both devices.`
-              : "You've accepted! Switch to the other phone in the top bar to accept from their perspective, or tap Simulate below."}
+            {isProduction
+              ? "Share this private code with your partner. Once they enter it on their phone, your nest opens automatically."
+              : partnerTriggeredInvite
+                ? `${state.partner.name} created a private nest and invited this phone! Confirm your name below and accept to pair both devices.`
+                : "You've accepted! Switch to the other phone in the top bar to accept from their perspective, or tap Simulate below."}
           </Copy>
 
           <View
@@ -191,7 +318,7 @@ function OnboardingContent() {
             </Text>
           </View>
 
-          {partnerTriggeredInvite ? (
+          {!isProduction && partnerTriggeredInvite ? (
             <Field
               label="What should we call you?"
               value={name}
@@ -201,27 +328,31 @@ function OnboardingContent() {
             />
           ) : null}
 
-          <Button
-            accent
-            icon="check-circle"
-            title="Simulate partner accepting"
-            onPress={finish}
-          />
-
-          {!partnerTriggeredInvite ? (
-            <Button
-              secondary
-              icon="smartphone"
-              title={`Switch to ${activeRole === "girl" ? "Boy's" : "Girl's"} Phone to accept`}
-              onPress={() =>
-                switchDevice(activeRole === "girl" ? "boy" : "girl")
-              }
-            />
+          {!isProduction ? (
+            <>
+              <Button
+                accent
+                icon="check-circle"
+                title="Simulate partner accepting"
+                onPress={finish}
+              />
+              {!partnerTriggeredInvite ? (
+                <Button
+                  secondary
+                  icon="smartphone"
+                  title={`Switch to ${activeRole === "girl" ? "Boy's" : "Girl's"} Phone to accept`}
+                  onPress={() =>
+                    switchDevice(activeRole === "girl" ? "boy" : "girl")
+                  }
+                />
+              ) : null}
+            </>
           ) : null}
 
           <Button
-            title="Share demo invitation"
-            secondary
+            title={isProduction ? "Share invitation" : "Share demo invitation"}
+            secondary={!isProduction}
+            accent={isProduction}
             icon="share-2"
             onPress={() => {
               void Share.share({
@@ -247,14 +378,22 @@ function OnboardingContent() {
               <IconCircle icon="user" />
               <View style={{ flex: 1 }}>
                 <Eyebrow color={c.accent}>START YOUR SANCTUARY</Eyebrow>
-                <Title small>Set up this phone</Title>
+                <Title small>
+                  {isProduction ? "Set up your nest" : "Set up this phone"}
+                </Title>
               </View>
             </Row>
             <Field
               label="What should we call you?"
               value={name}
               onChangeText={setName}
-              placeholder={activeRole === "girl" ? "e.g. Maya" : "e.g. Leo"}
+              placeholder={
+                isProduction
+                  ? "Your name"
+                  : activeRole === "girl"
+                    ? "e.g. Maya"
+                    : "e.g. Leo"
+              }
               maxLength={40}
             />
             <Button
@@ -280,7 +419,7 @@ function OnboardingContent() {
               </View>
             </Row>
             <Field
-              label="Demo invitation code"
+              label={isProduction ? "Invitation code" : "Demo invitation code"}
               value={code}
               onChangeText={setCode}
               placeholder="CP-ABC123"
@@ -290,13 +429,20 @@ function OnboardingContent() {
               secondary
               icon={accepted ? "check-square" : "square"}
               title={
-                accepted
-                  ? "✓ I accept this local demo pairing"
-                  : "I accept this local demo pairing"
+                isProduction
+                  ? accepted
+                    ? "✓ I accept this private pairing"
+                    : "I accept this private pairing"
+                  : accepted
+                    ? "✓ I accept this local demo pairing"
+                    : "I accept this local demo pairing"
               }
               onPress={() => setAccepted(!accepted)}
             />
-            <Button title="Join with a demo code" onPress={enter} />
+            <Button
+              title={isProduction ? "Join our nest" : "Join with a demo code"}
+              onPress={enter}
+            />
           </Card>
         </>
       )}
@@ -304,9 +450,24 @@ function OnboardingContent() {
       <View style={styles.footerRow}>
         <Feather name="shield" size={13} color={c.muted} />
         <Copy muted style={{ fontSize: 12 }}>
-          Private on-device demo · Switch Girl/Boy phones anytime at top
+          {isProduction
+            ? "Private & optional · Your pace, always"
+            : "Private on-device demo · Switch Girl/Boy phones anytime at top"}
         </Copy>
       </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          isProduction ? "Switch to Test Mode" : "Preview Production Mode"
+        }
+        onPress={() => setAppMode(isProduction ? "test" : "production")}
+        style={styles.modeLinkBtn}
+      >
+        <Text style={[styles.modeLinkText, { color: c.accent }]}>
+          {isProduction ? "Switch to Test Mode" : "Preview Production Mode"}
+        </Text>
+      </Pressable>
     </Screen>
   );
 }
@@ -322,6 +483,25 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
     letterSpacing: -0.3,
+  },
+  authTrack: {
+    flexDirection: "row",
+    padding: 4,
+    borderRadius: 999,
+    gap: 4,
+  },
+  authBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  authBtnText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 12,
+    fontWeight: "700",
   },
   codeTicket: {
     borderWidth: 1.5,
@@ -343,6 +523,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    paddingVertical: 4,
+    paddingTop: 4,
+  },
+  modeLinkBtn: {
+    alignSelf: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+  },
+  modeLinkText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 12.5,
+    fontWeight: "700",
   },
 });

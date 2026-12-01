@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
 import {
   Badge,
@@ -19,6 +19,59 @@ import {
 import { useNest } from "../../state/store";
 import { exportData, deleteLocalPhoto } from "../../services/platform";
 import { stopFloatingDragon } from "../../services/floatingDragon";
+import type { AppMode } from "../../domain/models";
+
+function AppModeSwitch({
+  mode,
+  onChange,
+}: {
+  mode: AppMode;
+  onChange: (next: AppMode) => void;
+}) {
+  const c = useColors();
+  return (
+    <View
+      style={[
+        styles.modeTrack,
+        { backgroundColor: c.isDark ? "#0F172A" : "#E2E8F0" },
+      ]}
+    >
+      {(
+        [
+          { id: "test", label: "Test Mode" },
+          { id: "production", label: "Production Mode" },
+        ] as const
+      ).map((item) => {
+        const selected = mode === item.id;
+        return (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            accessibilityLabel={item.label}
+            accessibilityState={{ selected }}
+            onPress={() => onChange(item.id)}
+            style={[
+              styles.modeBtn,
+              selected && {
+                backgroundColor: item.id === "production" ? c.emerald : c.accent,
+                elevation: 2,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.modeBtnText,
+                { color: selected ? "#FFFFFF" : c.text },
+              ]}
+            >
+              {item.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 export default function Settings() {
   const { state } = useNest();
@@ -27,12 +80,23 @@ export default function Settings() {
 }
 
 function SettingsContent() {
-  const { state, update, switchDevice, sendMoment, reset, notify } = useNest();
+  const {
+    state,
+    isProduction,
+    setAppMode,
+    update,
+    switchDevice,
+    sendMoment,
+    reset,
+    notify,
+  } = useNest();
   const c = useColors();
   const activeRole = state.simulation?.activeDevice ?? "girl";
   const partnerRole = activeRole === "girl" ? "boy" : "girl";
+  const mode: AppMode = isProduction ? "production" : "test";
 
   const [name, setName] = useState(state.profile.name);
+  const [email, setEmail] = useState(state.account?.email ?? "");
   const [from, setFrom] = useState(state.preferences.notifications.from);
   const [to, setTo] = useState(state.preferences.notifications.to);
   const [confirm, setConfirm] = useState("");
@@ -60,77 +124,105 @@ function SettingsContent() {
       },
     }));
 
+  const saveEmailAccount = () => {
+    const trimmed = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      notify("Enter a valid email address.");
+      return;
+    }
+    update((s) => ({
+      ...s,
+      account: { signedIn: true, email: trimmed, provider: "email" },
+    }));
+    notify(`Account linked to ${trimmed}.`);
+  };
+
+  const signOutAccount = () => {
+    setEmail("");
+    update((s) => ({
+      ...s,
+      account: { signedIn: false, email: "", provider: "guest" },
+    }));
+    notify("Signed out of email account. Local nest kept.");
+  };
+
   return (
     <Screen>
       <Row>
         <View style={{ gap: 2, flex: 1 }}>
-          <Eyebrow color={c.accent}>PREFERENCES & LAB</Eyebrow>
+          <Eyebrow color={c.accent}>
+            {isProduction ? "SETTINGS" : "PREFERENCES & LAB"}
+          </Eyebrow>
           <Title>Your nest, your way.</Title>
         </View>
         <IconCircle icon="sliders" color={c.accent} bg={c.accentSoft} />
       </Row>
 
-      {/* Dual-Device Simulation Lab Card */}
-      <GradientCard
-        colors={
-          c.isDark ? ["#1C2540", "#2A1934"] : ["#EEF6FF", "#FFF0F4"]
-        }
-        style={{ gap: 13 }}
-      >
-        <Row>
-          <Badge
-            icon="smartphone"
-            label="TESTING SIMULATION LAB"
-            color={c.accent}
-            bg={c.isDark ? "rgba(15,23,42,0.75)" : "rgba(255,255,255,0.92)"}
-          />
-          <Text style={[styles.activePhoneBadge, { color: c.text }]}>
-            Active: {activeRole === "girl" ? "♀ Girl's" : "♂ Boy's"}
-          </Text>
-        </Row>
-
-        <Title small>Switch between Girl & Boy devices</Title>
-        <Copy muted>
-          Test how check-ins, 3D dragons, date plans, memories, and live moments
-          look from both phones on a single device.
-        </Copy>
-
-        <Row style={{ gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Button
-              accent={activeRole === "girl"}
-              secondary={activeRole !== "girl"}
-              title="♀ Girl's Device"
-              onPress={() => switchDevice("girl")}
+      {/* Dual-Device Simulation Lab Card (Test Mode only) */}
+      {!isProduction ? (
+        <GradientCard
+          colors={
+            c.isDark ? ["#1C2540", "#2A1934"] : ["#EEF6FF", "#FFF0F4"]
+          }
+          style={{ gap: 13 }}
+        >
+          <Row>
+            <Badge
+              icon="smartphone"
+              label="TESTING SIMULATION LAB"
+              color={c.accent}
+              bg={c.isDark ? "rgba(15,23,42,0.75)" : "rgba(255,255,255,0.92)"}
             />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button
-              accent={activeRole === "boy"}
-              secondary={activeRole !== "boy"}
-              title="♂ Boy's Device"
-              onPress={() => switchDevice("boy")}
-            />
-          </View>
-        </Row>
+            <Text style={[styles.activePhoneBadge, { color: c.text }]}>
+              Active: {activeRole === "girl" ? "♀ Girl's" : "♂ Boy's"}
+            </Text>
+          </Row>
 
-        <Button
-          secondary
-          icon="send"
-          title={`Send test hug to ${state.partner.name}'s phone`}
-          onPress={() => sendMoment("Warm hug")}
-        />
+          <AppModeSwitch mode={mode} onChange={setAppMode} />
 
-        <Row>
-          <Copy style={{ fontWeight: "600" }}>Show top device switcher bar</Copy>
-          <Switch
-            accessibilityLabel="Show top device switcher bar"
-            value={state.simulation?.enabled !== false}
-            onValueChange={toggleSimBar}
-            trackColor={{ true: c.accent }}
+          <Title small>Switch between Girl & Boy devices</Title>
+          <Copy muted>
+            Test how check-ins, 3D dragons, date plans, memories, and live
+            moments look from both phones on a single device.
+          </Copy>
+
+          <Row style={{ gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                accent={activeRole === "girl"}
+                secondary={activeRole !== "girl"}
+                title="♀ Girl's Device"
+                onPress={() => switchDevice("girl")}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                accent={activeRole === "boy"}
+                secondary={activeRole !== "boy"}
+                title="♂ Boy's Device"
+                onPress={() => switchDevice("boy")}
+              />
+            </View>
+          </Row>
+
+          <Button
+            secondary
+            icon="send"
+            title={`Send test hug to ${state.partner.name}'s phone`}
+            onPress={() => sendMoment("Warm hug")}
           />
-        </Row>
-      </GradientCard>
+
+          <Row>
+            <Copy style={{ fontWeight: "600" }}>Show top device switcher bar</Copy>
+            <Switch
+              accessibilityLabel="Show top device switcher bar"
+              value={state.simulation?.enabled !== false}
+              onValueChange={toggleSimBar}
+              trackColor={{ true: c.accent }}
+            />
+          </Row>
+        </GradientCard>
+      ) : null}
 
       {/* Profile & Dragon */}
       <Card>
@@ -139,8 +231,9 @@ function SettingsContent() {
           <View style={{ flex: 1 }}>
             <Title small>You & your dragon</Title>
             <Copy muted style={{ fontSize: 12 }}>
-              Editing {activeRole === "girl" ? "Girl's" : "Boy's"} profile ·
-              Companion: {state.profile.dragon.name}
+              {isProduction
+                ? `Companion: ${state.profile.dragon.name}`
+                : `Editing ${activeRole === "girl" ? "Girl's" : "Boy's"} profile · Companion: ${state.profile.dragon.name}`}
             </Copy>
           </View>
         </Row>
@@ -172,12 +265,63 @@ function SettingsContent() {
           title="Edit my dragon"
           onPress={() => router.push("/dragons")}
         />
+
+        {isProduction ? (
+          <View style={[styles.accountSection, { borderTopColor: c.line }]}>
+            <Eyebrow color={c.accent}>ACCOUNT & BACKUP</Eyebrow>
+            {state.account?.signedIn ? (
+              <>
+                <Row>
+                  <Badge
+                    icon="mail"
+                    label={state.account.email}
+                    color={c.emerald}
+                    bg={c.isDark ? "#15372C" : "#DDFBEE"}
+                  />
+                  <Copy muted style={{ fontSize: 12 }}>
+                    Signed in
+                  </Copy>
+                </Row>
+                <Button
+                  secondary
+                  icon="log-out"
+                  title="Sign out"
+                  onPress={signOutAccount}
+                />
+              </>
+            ) : (
+              <>
+                <Copy muted style={{ fontSize: 12 }}>
+                  Currently using a guest nest on this device. Add an email to
+                  prepare your account for cloud sync.
+                </Copy>
+                <Field
+                  label="Email address"
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="you@example.com"
+                  maxLength={80}
+                />
+                <Button
+                  secondary
+                  icon="mail"
+                  title="Save email account"
+                  onPress={saveEmailAccount}
+                />
+              </>
+            )}
+          </View>
+        ) : null}
       </Card>
 
       {/* Appearance & Companion */}
       <Card>
         <Row>
-          <IconCircle icon="layers" color={c.violet} bg={c.isDark ? "#2C2247" : "#EDE9FE"} />
+          <IconCircle
+            icon="layers"
+            color={c.violet}
+            bg={c.isDark ? "#2C2247" : "#EDE9FE"}
+          />
           <View style={{ flex: 1 }}>
             <Title small>Appearance & companion</Title>
             <Copy muted style={{ fontSize: 12 }}>
@@ -227,7 +371,11 @@ function SettingsContent() {
       {/* Gentle Notifications */}
       <Card>
         <Row>
-          <IconCircle icon="bell" color={c.amber} bg={c.isDark ? "#3B2E16" : "#FEF3C7"} />
+          <IconCircle
+            icon="bell"
+            color={c.amber}
+            bg={c.isDark ? "#3B2E16" : "#FEF3C7"}
+          />
           <View style={{ flex: 1 }}>
             <Title small>Gentle updates</Title>
             <Copy muted style={{ fontSize: 12 }}>
@@ -298,7 +446,11 @@ function SettingsContent() {
       {/* Privacy & Data */}
       <Card>
         <Row>
-          <IconCircle icon="shield" color={c.emerald} bg={c.isDark ? "#15372C" : "#DDFBEE"} />
+          <IconCircle
+            icon="shield"
+            color={c.emerald}
+            bg={c.isDark ? "#15372C" : "#DDFBEE"}
+          />
           <View style={{ flex: 1 }}>
             <Title small>Private, by design.</Title>
             <Copy muted style={{ fontSize: 12 }}>
@@ -338,13 +490,19 @@ function SettingsContent() {
           <View style={{ flex: 1 }}>
             <Title small>Pairing & reset</Title>
             <Copy muted style={{ fontSize: 12 }}>
-              Paired with {state.partner.name} ({partnerRole === "boy" ? "Boy" : "Girl"})
+              {isProduction
+                ? `Paired with ${state.partner.name}`
+                : `Paired with ${state.partner.name} (${partnerRole === "boy" ? "Boy" : "Girl"})`}
             </Copy>
           </View>
         </Row>
         <Button
           secondary
-          title="Disconnect our demo pairing"
+          title={
+            isProduction
+              ? "Disconnect pairing"
+              : "Disconnect our demo pairing"
+          }
           onPress={() => setConfirm("unpair")}
         />
         <Button
@@ -357,7 +515,9 @@ function SettingsContent() {
             <Copy>
               {confirm === "delete"
                 ? "Erase this entire local nest, including saved memories and photos? This cannot be undone."
-                : "Disconnect and clear shared demo content? Your profile and dragon will stay."}
+                : isProduction
+                  ? "Disconnect and clear shared content? Your profile and dragon will stay."
+                  : "Disconnect and clear shared demo content? Your profile and dragon will stay."}
             </Copy>
             <Button
               danger
@@ -409,8 +569,23 @@ function SettingsContent() {
         ) : null}
       </Card>
 
+      {/* Discreet App Environment switcher in Production Mode */}
+      {isProduction ? (
+        <Card style={{ gap: 10 }}>
+          <Row>
+            <Eyebrow>APP ENVIRONMENT</Eyebrow>
+            <Copy muted style={{ fontSize: 11.5 }}>
+              Switch back to Test Mode anytime
+            </Copy>
+          </Row>
+          <AppModeSwitch mode={mode} onChange={setAppMode} />
+        </Card>
+      ) : null}
+
       <Copy muted style={{ textAlign: "center", fontSize: 12 }}>
-        {"couppair · crafted for two\nVersion 1.0 · Dual-Device Simulation Ready"}
+        {isProduction
+          ? "couppair · crafted for two\nVersion 1.0"
+          : "couppair · crafted for two\nVersion 1.0 · Test Mode"}
       </Copy>
     </Screen>
   );
@@ -421,6 +596,31 @@ const styles = StyleSheet.create({
     fontFamily: SANS_MEDIUM,
     fontSize: 11.5,
     fontWeight: "700",
+  },
+  modeTrack: {
+    flexDirection: "row",
+    padding: 4,
+    borderRadius: 999,
+    gap: 4,
+  },
+  modeBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modeBtnText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  accountSection: {
+    marginTop: 6,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    gap: 10,
   },
   settingRow: {
     paddingVertical: 4,

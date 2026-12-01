@@ -92,9 +92,9 @@ export function useColors() {
 }
 
 export function SimulationBar({ compact = false }: { compact?: boolean }) {
-  const { state, switchDevice } = useNest();
+  const { state, isProduction, switchDevice } = useNest();
   const c = useColors();
-  if (state.simulation?.enabled === false) return null;
+  if (isProduction || state.simulation?.enabled === false) return null;
 
   const active: PersonaRole = state.simulation?.activeDevice ?? "girl";
   const girlName =
@@ -226,8 +226,11 @@ export function Screen({
   children,
   hideSimBar = false,
 }: React.PropsWithChildren<{ hideSimBar?: boolean }>) {
+  const { state, isProduction } = useNest();
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const showSimBar =
+    !hideSimBar && !isProduction && state.simulation?.enabled !== false;
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
@@ -237,7 +240,7 @@ export function Screen({
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        {!hideSimBar ? (
+        {showSimBar ? (
           <View
             style={[
               styles.simHeaderPad,

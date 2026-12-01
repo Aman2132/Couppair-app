@@ -27,7 +27,7 @@ export default function PlaceEditor() {
     suggestedTitle?: string;
     suggestedNote?: string;
   }>();
-  const { state, update, notify } = useNest();
+  const { state, isProduction, update, notify } = useNest();
   const c = useColors();
   const existing = state.places.find((p) => p.id === id);
   const [title, setTitle] = useState(
@@ -86,7 +86,9 @@ export default function PlaceEditor() {
         <View style={{ flex: 1, gap: 3 }}>
           <Title>{existing ? "A plan to keep." : "A little idea for us."}</Title>
           <Copy muted>
-            Shared across both phones for your next date adventure.
+            {isProduction
+              ? "Save date spots and plans for your next adventure together."
+              : "Shared across both phones for your next date adventure."}
           </Copy>
         </View>
         <IconCircle icon="compass" color={c.accent} bg={c.accentSoft} />

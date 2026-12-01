@@ -1,5 +1,11 @@
 export const APP_NAME = "couppair";
 export type PersonaRole = "girl" | "boy";
+export type AppMode = "test" | "production";
+export interface AccountInfo {
+  signedIn: boolean;
+  email: string;
+  provider: "email" | "guest";
+}
 export type Mood =
   | "Happy"
   | "Calm"
@@ -167,6 +173,8 @@ export interface NotificationPreferences {
 }
 export interface AppState {
   version: 1;
+  mode?: AppMode;
+  account?: AccountInfo;
   onboarded: boolean;
   profile: Profile;
   partner: Profile;
@@ -211,6 +219,12 @@ export const defaultPartnerDragon: DragonDesign = {
 export function initialState(): AppState {
   return {
     version: 1,
+    mode: "test",
+    account: {
+      signedIn: false,
+      email: "",
+      provider: "guest",
+    },
     onboarded: false,
     profile: {
       name: "",
@@ -311,6 +325,12 @@ export function normalizeSimulationState(state: AppState): AppState {
   const otherDevice: PersonaRole = activeDevice === "girl" ? "boy" : "girl";
   return {
     ...state,
+    mode: state.mode ?? "test",
+    account: state.account ?? {
+      signedIn: false,
+      email: "",
+      provider: "guest",
+    },
     profile: {
       ...state.profile,
       role: state.profile.role ?? activeDevice,

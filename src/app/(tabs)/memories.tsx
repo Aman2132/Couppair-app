@@ -29,7 +29,7 @@ const STICKER_EMOJI: Record<string, string> = {
 };
 
 export default function Memories() {
-  const { state } = useNest();
+  const { state, isProduction } = useNest();
   const c = useColors();
   const [stickerFilter, setStickerFilter] = useState("All");
   const activeRole = state.simulation?.activeDevice ?? "girl";
@@ -56,8 +56,9 @@ export default function Memories() {
       </Row>
 
       <Copy muted>
-        Snapshots, inside jokes, and favorite evenings—shared between both
-        phones.
+        {isProduction
+          ? "Snapshots, inside jokes, and favorite evenings—kept privately for two."
+          : "Snapshots, inside jokes, and favorite evenings—shared between both phones."}
       </Copy>
 
       {/* Stats Summary Strip */}

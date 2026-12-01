@@ -52,7 +52,7 @@ export default function Dragons() {
 }
 
 function DragonsStudio() {
-  const { state, update, switchDevice, notify } = useNest();
+  const { state, isProduction, update, switchDevice, notify } = useNest();
   const c = useColors();
   const activeRole = state.simulation?.activeDevice ?? "girl";
   const partnerRole = activeRole === "girl" ? "boy" : "girl";
@@ -81,8 +81,9 @@ function DragonsStudio() {
       </Row>
 
       <Copy muted>
-        Sculpt colors, wings, horns, and accessories—changes sync instantly
-        across both phones.
+        {isProduction
+          ? "Sculpt colors, wings, horns, and accessories for your 3D companion."
+          : "Sculpt colors, wings, horns, and accessories—changes sync instantly across both phones."}
       </Copy>
 
       {/* Segmented Owner Picker */}
@@ -110,7 +111,9 @@ function DragonsStudio() {
               { color: owner === "mine" ? c.accent : c.muted },
             ]}
           >
-            {activeRole === "girl" ? "♀" : "♂"} My dragon ({draft.name})
+            {isProduction
+              ? `My dragon (${draft.name})`
+              : `${activeRole === "girl" ? "♀" : "♂"} My dragon (${draft.name})`}
           </Text>
         </Pressable>
         <Pressable
@@ -131,8 +134,9 @@ function DragonsStudio() {
               { color: owner === "partner" ? c.partnerAccent : c.muted },
             ]}
           >
-            {partnerRole === "girl" ? "♀" : "♂"} {state.partner.name}&apos;s (
-            {state.partner.dragon.name})
+            {isProduction
+              ? `${state.partner.name}'s (${state.partner.dragon.name})`
+              : `${partnerRole === "girl" ? "♀" : "♂"} ${state.partner.name}'s (${state.partner.dragon.name})`}
           </Text>
         </Pressable>
       </View>
@@ -203,16 +207,20 @@ function DragonsStudio() {
             <View style={{ flex: 1 }}>
               <Title small>{state.partner.name}&apos;s Companion</Title>
               <Copy muted style={{ fontSize: 12 }}>
-                Each partner customizes their own dragon on their phone.
+                {isProduction
+                  ? `${state.partner.name} customizes ${state.partner.dragon.name} from their own phone.`
+                  : "Each partner customizes their own dragon on their phone."}
               </Copy>
             </View>
           </Row>
-          <Button
-            accent
-            icon="repeat"
-            title={`Switch to ${state.partner.name}'s Phone to customize`}
-            onPress={() => switchDevice(partnerRole)}
-          />
+          {!isProduction ? (
+            <Button
+              accent
+              icon="repeat"
+              title={`Switch to ${state.partner.name}'s Phone to customize`}
+              onPress={() => switchDevice(partnerRole)}
+            />
+          ) : null}
         </Card>
       ) : (
         <>
@@ -375,7 +383,9 @@ function DragonsStudio() {
                 },
               }));
               notify(
-                `${draft.name.trim()} is saved and visible on ${state.partner.name}'s phone too!`,
+                isProduction
+                  ? `${draft.name.trim()} is saved. Looking lovely.`
+                  : `${draft.name.trim()} is saved and visible on ${state.partner.name}'s phone too!`,
               );
             }}
           />

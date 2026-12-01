@@ -31,6 +31,7 @@ const QUICK_MOMENTS = [
 export default function Home() {
   const {
     state: s,
+    isProduction,
     update,
     switchDevice,
     sendMoment,
@@ -92,7 +93,11 @@ export default function Home() {
       <Row>
         <View style={{ gap: 2 }}>
           <Eyebrow color={c.accent}>
-            {activeRole === "girl" ? "♀ GIRL'S SANCTUARY" : "♂ BOY'S SANCTUARY"}
+            {isProduction
+              ? "OUR SANCTUARY"
+              : activeRole === "girl"
+                ? "♀ GIRL'S SANCTUARY"
+                : "♂ BOY'S SANCTUARY"}
           </Eyebrow>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text style={[styles.brandText, { color: c.text }]}>
@@ -244,7 +249,9 @@ export default function Home() {
             </Text>
             <View style={[styles.ownerTag, { backgroundColor: c.accentSoft }]}>
               <Text style={[styles.ownerTagText, { color: c.accent }]}>
-                {activeRole === "girl" ? "♀" : "♂"} {s.profile.name} · You
+                {isProduction
+                  ? `You · ${s.profile.name}`
+                  : `${activeRole === "girl" ? "♀" : "♂"} ${s.profile.name} · You`}
               </Text>
             </View>
           </View>
@@ -286,7 +293,9 @@ export default function Home() {
             </Text>
             <View style={[styles.ownerTag, { backgroundColor: c.partnerSoft }]}>
               <Text style={[styles.ownerTagText, { color: c.partnerAccent }]}>
-                {partnerRole === "girl" ? "♀" : "♂"} {s.partner.name}
+                {isProduction
+                  ? s.partner.name
+                  : `${partnerRole === "girl" ? "♀" : "♂"} ${s.partner.name}`}
               </Text>
             </View>
           </View>
@@ -320,8 +329,20 @@ export default function Home() {
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Switch to ${s.partner.name}'s phone`}
-            onPress={() => switchDevice(partnerRole)}
+            accessibilityLabel={
+              isProduction
+                ? `${s.partner.name}'s current mood`
+                : `Switch to ${s.partner.name}'s phone`
+            }
+            onPress={() => {
+              if (isProduction) {
+                notify(
+                  `${s.partner.name} is feeling ${(s.partner.mood.custom || s.partner.mood.mood).toLowerCase()}.`,
+                );
+              } else {
+                switchDevice(partnerRole);
+              }
+            }}
             style={[
               styles.moodTile,
               {
@@ -425,8 +446,9 @@ export default function Home() {
           <IconCircle icon="send" color={c.accent} bg={c.accentSoft} />
         </Row>
         <Copy muted>
-          Tap a gesture—{s.profile.dragon.name} flies it straight to{" "}
-          {s.partner.name}&apos;s phone (switch phones above to see it arrive!).
+          {isProduction
+            ? `Tap a gesture—${s.profile.dragon.name} sends it softly to ${s.partner.name}.`
+            : `Tap a gesture—${s.profile.dragon.name} flies it straight to ${s.partner.name}'s phone (switch phones above to see it arrive!).`}
         </Copy>
 
         <View style={styles.momentGrid}>
@@ -480,8 +502,9 @@ export default function Home() {
                 {reaction} sent to {s.partner.name}!
               </Copy>
               <Copy muted style={{ fontSize: 12 }}>
-                Tap {partnerRole === "boy" ? "♂ Boy's Phone" : "♀ Girl's Phone"}{" "}
-                in the top bar to open it.
+                {isProduction
+                  ? "Sent softly to your shared nest."
+                  : `Tap ${partnerRole === "boy" ? "♂ Boy's Phone" : "♀ Girl's Phone"} in the top bar to open it.`}
               </Copy>
             </View>
           </View>
@@ -528,35 +551,37 @@ export default function Home() {
         />
       </GradientCard>
 
-      {/* Simulation Quick Actions Card */}
-      <Card>
-        <Row>
-          <IconCircle
-            icon="repeat"
-            color={c.partnerAccent}
-            bg={c.partnerSoft}
+      {/* Simulation Quick Actions Card (Test Mode only) */}
+      {!isProduction ? (
+        <Card>
+          <Row>
+            <IconCircle
+              icon="repeat"
+              color={c.partnerAccent}
+              bg={c.partnerSoft}
+            />
+            <View style={{ flex: 1 }}>
+              <Copy style={{ fontWeight: "700" }}>Dual-Device Simulation</Copy>
+              <Copy muted style={{ fontSize: 12 }}>
+                Viewing {activeRole === "girl" ? "Girl's" : "Boy's"} device ·{" "}
+                {s.places.length} spots · {s.memories.length} memories synced
+              </Copy>
+            </View>
+          </Row>
+          <Button
+            secondary
+            icon="smartphone"
+            title={`Switch to ${partnerRole === "boy" ? "Boy's" : "Girl's"} Phone (${s.partner.name})`}
+            onPress={() => switchDevice(partnerRole)}
           />
-          <View style={{ flex: 1 }}>
-            <Copy style={{ fontWeight: "700" }}>Dual-Device Simulation</Copy>
-            <Copy muted style={{ fontSize: 12 }}>
-              Viewing {activeRole === "girl" ? "Girl's" : "Boy's"} device ·{" "}
-              {s.places.length} spots · {s.memories.length} memories synced
-            </Copy>
-          </View>
-        </Row>
-        <Button
-          secondary
-          icon="smartphone"
-          title={`Switch to ${partnerRole === "boy" ? "Boy's" : "Girl's"} Phone (${s.partner.name})`}
-          onPress={() => switchDevice(partnerRole)}
-        />
-        <Button
-          secondary
-          icon="refresh-cw"
-          title="Preview a partner mood update"
-          onPress={simulate}
-        />
-      </Card>
+          <Button
+            secondary
+            icon="refresh-cw"
+            title="Preview a partner mood update"
+            onPress={simulate}
+          />
+        </Card>
+      ) : null}
     </Screen>
   );
 }
