@@ -1,14 +1,16 @@
 import React, { useState } from "react";
-import { Linking } from "react-native";
+import { Linking, View } from "react-native";
 import { router } from "expo-router";
-import { Feather } from "@expo/vector-icons";
 import {
+  Badge,
   Button,
   Card,
   Chips,
   Copy,
   Empty,
   Eyebrow,
+  HeaderBar,
+  IconCircle,
   Row,
   Screen,
   Title,
@@ -17,6 +19,14 @@ import {
 import { useNest } from "../../state/store";
 import { currentLocation } from "../../services/platform";
 import { MapNotice } from "./MapNotice";
+
+const STATUS_STYLE: Record<string, { color: string; bg: string; darkBg: string }> = {
+  idea: { color: "#0EA5E9", bg: "#E0F2FE", darkBg: "#132B43" },
+  planned: { color: "#FF4D6D", bg: "#FFE8ED", darkBg: "#3F1E28" },
+  visited: { color: "#10B981", bg: "#DDFBEE", darkBg: "#15372C" },
+  favorite: { color: "#F59E0B", bg: "#FEF3C7", darkBg: "#3B2E16" },
+};
+
 export function SavedPlacesScreen({ onClose }: { onClose?: () => void }) {
   const { state, update } = useNest();
   const c = useColors();
@@ -25,6 +35,7 @@ export function SavedPlacesScreen({ onClose }: { onClose?: () => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
+
   async function once() {
     if (!consent) {
       setError("Read the explanation and accept before accessing location.");
@@ -45,72 +56,102 @@ export function SavedPlacesScreen({ onClose }: { onClose?: () => void }) {
       setBusy(false);
     }
   }
+
+  const filtered = state.places.filter(
+    (p) => filter === "all" || p.status === filter,
+  );
+
   return (
     <Screen>
       {onClose ? (
-        <Button secondary title="‹ Back to map" onPress={onClose} />
-      ) : null}
-      <Eyebrow>PLACES WE&apos;LL GO</Eyebrow>
-      <Title>{"A someday list,\nmade for two."}</Title>
-      <Copy muted>
-        Little adventures, favorite corners, and plans worth keeping.
-      </Copy>
-      <MapNotice message="Keep the places and little date ideas you want to come back to." />
+        <HeaderBar title="Back to 3D map" onBack={onClose} />
+      ) : (
+        <HeaderBar title="Back to map" onBack={() => router.back()} />
+      )}
+
+      <Row>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Eyebrow color={c.accent}>PLACES WE&apos;LL GO</Eyebrow>
+          <Title>{"A someday list,\nmade for two."}</Title>
+        </View>
+        <IconCircle icon="bookmark" color={c.accent} bg={c.accentSoft} />
+      </Row>
+
+      <MapNotice message="Keep the date ideas, cafés, and favorite corners you want to come back to together." />
+
       <Button
+        accent
         title="+  Save a place or date idea"
         onPress={() => router.push("/place")}
       />
+
       <Chips
         items={["all", "idea", "planned", "visited", "favorite"]}
         selected={filter}
         onSelect={setFilter}
       />
-      {!state.places.filter((p) => filter === "all" || p.status === filter)
-        .length ? (
+
+      {!filtered.length ? (
         <Empty
           title="Our next favorite is out there"
-          text="Save a little idea. You can choose a date later."
+          text="Save a little idea from the 3D map or add your own—choose a date anytime."
         />
       ) : (
-        state.places
-          .filter((p) => filter === "all" || p.status === filter)
-          .map((p) => (
+        filtered.map((p) => {
+          const st = STATUS_STYLE[p.status] ?? STATUS_STYLE.idea;
+          return (
             <Card key={p.id}>
               <Row>
-                <Eyebrow>{p.status.toUpperCase()}</Eyebrow>
-                {p.sample ? (
-                  <Copy muted style={{ fontSize: 11 }}>
-                    Sample idea
+                <Badge
+                  icon="map-pin"
+                  label={p.status.toUpperCase()}
+                  color={st.color}
+                  bg={c.isDark ? st.darkBg : st.bg}
+                />
+                {p.date ? (
+                  <Copy muted style={{ fontSize: 12 }}>
+                    📅 {p.date}
                   </Copy>
                 ) : null}
               </Row>
               <Title small>{p.title}</Title>
-              <Copy muted>{p.note}</Copy>
-              {p.date ? <Copy>{p.date}</Copy> : null}
+              {p.note ? <Copy muted>{p.note}</Copy> : null}
               <Button
                 secondary
+                icon="edit-2"
                 title="Open & edit place"
                 onPress={() =>
                   router.push({ pathname: "/place", params: { id: p.id } })
                 }
               />
             </Card>
-          ))
+          );
+        })
       )}
-      <Card>
-        <Feather name="shield" size={23} color={c.primary} />
-        <Title small>Location is always a choice.</Title>
-        <Copy>
-          Live sharing: off for you and your sample partner. A backend is
-          required to send locations between devices. No background tracking
-          runs.
-        </Copy>
+
+      <Card style={{ gap: 12 }}>
+        <Row>
+          <IconCircle
+            icon="shield"
+            color={c.emerald}
+            bg={c.isDark ? "#15372C" : "#DDFBEE"}
+          />
+          <View style={{ flex: 1 }}>
+            <Title small>Location is always a choice.</Title>
+            <Copy muted style={{ fontSize: 12 }}>
+              One-time local preview · No background tracking
+            </Copy>
+          </View>
+        </Row>
+
         <Copy muted>
-          One-time preview reads your current coordinates and stores them on
-          this device only. Nothing is sent to a partner.
+          Live sharing stays off. You can preview your current coordinates
+          locally on this device without sending anything to a server.
         </Copy>
+
         <Button
           secondary
+          icon={consent ? "check-square" : "square"}
           title={
             consent
               ? "✓ I agree to a local location preview"
@@ -119,19 +160,21 @@ export function SavedPlacesScreen({ onClose }: { onClose?: () => void }) {
           onPress={() => setConsent(!consent)}
         />
         <Button
+          icon="navigation"
           title={
             busy ? "Finding your location…" : "Preview my current location once"
           }
           onPress={() => void once()}
           disabled={busy}
         />
+
         {state.location.point ? (
           <>
             <Copy>
               Local preview: {state.location.point.latitude.toFixed(4)},{" "}
               {state.location.point.longitude.toFixed(4)}
             </Copy>
-            <Copy muted>
+            <Copy muted style={{ fontSize: 12 }}>
               {new Date(state.location.point.at).toLocaleString()}
             </Copy>
             <Button
@@ -146,6 +189,7 @@ export function SavedPlacesScreen({ onClose }: { onClose?: () => void }) {
             />
           </>
         ) : null}
+
         {error ? (
           <>
             <Copy style={{ color: c.danger }}>{error}</Copy>
@@ -162,16 +206,13 @@ export function SavedPlacesScreen({ onClose }: { onClose?: () => void }) {
             />
           </>
         ) : null}
-        <Copy>Future sharing duration</Copy>
+
+        <Eyebrow>FUTURE SHARING DURATION</Eyebrow>
         <Chips
           items={["1 hour", "8 hours", "Until stopped"]}
           selected={duration}
           onSelect={setDuration}
         />
-        <Copy muted>
-          Start, pause, and stop will be available when a real sharing service
-          is connected. Choosing a duration does not enable sharing.
-        </Copy>
       </Card>
     </Screen>
   );

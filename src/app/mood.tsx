@@ -1,56 +1,149 @@
-import { closeEditor } from "../services/navigation";
 import React, { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { closeEditor } from "../services/navigation";
 import {
+  Badge,
   Button,
   Card,
   Chips,
   Copy,
+  Eyebrow,
   Field,
+  GradientCard,
+  HeaderBar,
+  SANS_MEDIUM,
   Screen,
   Title,
+  useColors,
 } from "../components/ui";
 import { Dragon } from "../components/Dragon";
-import { MOODS, SUPPORT } from "../domain/models";
+import { MOODS, MOOD_META, SUPPORT } from "../domain/models";
 import { useNest } from "../state/store";
+
 export default function MoodScreen() {
+  const { state } = useNest();
+  const activeRole = state.simulation?.activeDevice ?? "girl";
+  return <MoodEditor key={activeRole} />;
+}
+
+function MoodEditor() {
   const { state, update, notify } = useNest();
+  const c = useColors();
+  const activeRole = state.simulation?.activeDevice ?? "girl";
   const [entry, setEntry] = useState(state.profile.mood);
+
+  const currentMeta = MOOD_META[entry.mood] ?? MOOD_META.Calm;
+
   return (
     <Screen>
-      <Button
-        secondary
-        title="‹ Back to our nest"
-        onPress={() => closeEditor("/")}
+      <HeaderBar
+        title="Back to nest"
+        onBack={() => closeEditor("/")}
+        right={
+          <Badge
+            icon="smile"
+            label={`${activeRole === "girl" ? "♀" : "♂"} ${state.profile.name || "MY"} CHECK-IN`}
+          />
+        }
       />
-      <Title>Room for every feeling.</Title>
-      <Dragon
-        design={state.profile.dragon}
-        mood={entry.mood}
-        size={160}
-        visibleOn="/mood"
-      />
-      <Chips
-        items={MOODS}
-        selected={entry.mood}
-        onSelect={(mood) => setEntry({ ...entry, mood, custom: "" })}
-      />
-      {entry.mood === "Custom" ? (
-        <Field
-          label="Your feeling"
-          value={entry.custom || ""}
-          onChangeText={(custom) => setEntry({ ...entry, custom })}
-          maxLength={35}
+
+      <GradientCard
+        colors={
+          c.isDark
+            ? ["#241932", "#13243B"]
+            : [currentMeta.soft, "#FFFFFF"]
+        }
+        style={{ alignItems: "center", paddingVertical: 18, gap: 8 }}
+      >
+        <Title>Room for every feeling.</Title>
+        <Copy muted style={{ textAlign: "center" }}>
+          Check in softly—{state.partner.name} will see your mood update right
+          on their phone.
+        </Copy>
+        <Dragon
+          design={state.profile.dragon}
+          mood={entry.mood}
+          size={155}
+          visibleOn="/mood"
+          animate
+          reducedMotion={state.preferences.reducedMotion}
         />
-      ) : null}
-      <Field
-        label="A little note (optional)"
-        multiline
-        value={entry.note}
-        onChangeText={(note) => setEntry({ ...entry, note })}
-        placeholder="Whatever feels right to share."
-      />
+        <View
+          style={[
+            styles.activeMoodPill,
+            { backgroundColor: c.isDark ? "#0F172A" : "#FFFFFF" },
+          ]}
+        >
+          <Text style={{ fontSize: 16 }}>{currentMeta.emoji}</Text>
+          <Text style={[styles.activeMoodText, { color: c.text }]}>
+            {entry.mood === "Custom" && entry.custom
+              ? entry.custom
+              : entry.mood}
+          </Text>
+        </View>
+      </GradientCard>
+
+      <Card style={{ gap: 12 }}>
+        <Eyebrow color={c.accent}>HOW DO YOU FEEL RIGHT NOW?</Eyebrow>
+        <View style={styles.moodGrid}>
+          {MOODS.map((mood) => {
+            const meta = MOOD_META[mood];
+            const selected = entry.mood === mood;
+            return (
+              <Pressable
+                key={mood}
+                accessibilityRole="button"
+                accessibilityLabel={mood}
+                accessibilityState={{ selected }}
+                onPress={() => setEntry({ ...entry, mood, custom: "" })}
+                style={[
+                  styles.moodCard,
+                  {
+                    backgroundColor: selected
+                      ? c.isDark
+                        ? meta.darkSoft
+                        : meta.soft
+                      : c.isDark
+                        ? "#0F172A"
+                        : "#F8FAFC",
+                    borderColor: selected ? meta.color : c.line,
+                    borderWidth: selected ? 2 : 1,
+                  },
+                ]}
+              >
+                <Text style={{ fontSize: 18 }}>{meta.emoji}</Text>
+                <Text style={[styles.moodLabel, { color: c.text }]}>{mood}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {entry.mood === "Custom" ? (
+          <Field
+            label="Your feeling"
+            value={entry.custom || ""}
+            onChangeText={(custom) => setEntry({ ...entry, custom })}
+            placeholder="e.g. Cozy & sleepy"
+            maxLength={35}
+          />
+        ) : null}
+      </Card>
+
       <Card>
-        <Copy>What would feel supportive?</Copy>
+        <Field
+          label="A little note (optional)"
+          multiline
+          value={entry.note}
+          onChangeText={(note) => setEntry({ ...entry, note })}
+          placeholder="Whatever feels right to share with your partner."
+        />
+      </Card>
+
+      <Card style={{ gap: 10 }}>
+        <Eyebrow color={c.accent}>WHAT WOULD FEEL SUPPORTIVE?</Eyebrow>
+        <Copy muted style={{ fontSize: 12 }}>
+          Let {state.partner.name} know how to show up for you today
+        </Copy>
         <Chips
           items={SUPPORT}
           selected={entry.support}
@@ -62,7 +155,10 @@ export default function MoodScreen() {
           }
         />
       </Card>
+
       <Button
+        accent
+        icon="check"
         title="Save my check-in"
         onPress={() => {
           if (entry.mood === "Custom" && !entry.custom?.trim()) {
@@ -76,10 +172,49 @@ export default function MoodScreen() {
               mood: { ...entry, updatedAt: new Date().toISOString() },
             },
           }));
-          notify("Your check-in is saved on this device.");
+          notify(
+            `Check-in saved! Switch to ${state.partner.name}'s phone to see it live.`,
+          );
           closeEditor("/");
         }}
       />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  activeMoodPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    elevation: 2,
+  },
+  activeMoodText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 13.5,
+    fontWeight: "700",
+  },
+  moodGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  moodCard: {
+    width: "31%",
+    flexGrow: 1,
+    paddingVertical: 11,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    alignItems: "center",
+    gap: 4,
+  },
+  moodLabel: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 12,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+});

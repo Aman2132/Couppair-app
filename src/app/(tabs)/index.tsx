@@ -1,29 +1,59 @@
 import React, { useState } from "react";
-import { View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import {
+  Badge,
   Button,
   Card,
-  Chips,
   Copy,
   Eyebrow,
+  GradientCard,
+  IconCircle,
   Row,
+  SANS_MEDIUM,
   Screen,
   Title,
   useColors,
 } from "../../components/ui";
 import { Dragon } from "../../components/Dragon";
 import { useNest } from "../../state/store";
-import { APP_NAME, MOODS, Mood } from "../../domain/models";
+import { APP_NAME, MOODS, MOOD_META, Mood } from "../../domain/models";
 import { notificationsAllowed } from "../../domain/privacy";
+
+const QUICK_MOMENTS = [
+  { label: "Warm hug", emoji: "🤗", sub: "Cozy squeeze" },
+  { label: "Tiny kiss", emoji: "💋", sub: "Sweet spark" },
+  { label: "Little love", emoji: "💌", sub: "Thinking of you" },
+  { label: "Coffee date?", emoji: "☕", sub: "Let's go out" },
+] as const;
+
 export default function Home() {
-  const { state: s, update, notify } = useNest();
+  const {
+    state: s,
+    update,
+    switchDevice,
+    sendMoment,
+    markMomentsSeen,
+    notify,
+  } = useNest();
   const c = useColors();
   const [reaction, setReaction] = useState("");
+  const activeRole = s.simulation?.activeDevice ?? "girl";
+  const partnerRole = activeRole === "girl" ? "boy" : "girl";
+
+  const incomingMoments = (s.simulation?.moments ?? []).filter(
+    (m) => m.from !== activeRole && !m.seen,
+  );
+  const latestIncoming = incomingMoments[0];
+
   const plan = s.places
     .filter((p) => p.status === "planned")
     .sort((a, b) => a.date.localeCompare(b.date))[0];
+
+  const myMoodMeta = MOOD_META[s.profile.mood.mood] ?? MOOD_META.Calm;
+  const partnerMoodMeta = MOOD_META[s.partner.mood.mood] ?? MOOD_META.Happy;
+
   const simulate = () => {
     const mood: Mood =
       MOODS[(MOODS.indexOf(s.partner.mood.mood) + 1) % (MOODS.length - 1)];
@@ -31,206 +61,660 @@ export default function Home() {
       ...p,
       partner: {
         ...p.partner,
-        mood: { ...p.partner.mood, mood, updatedAt: new Date().toISOString() },
+        mood: {
+          ...p.partner.mood,
+          mood,
+          updatedAt: new Date().toISOString(),
+        },
       },
     }));
     if (notificationsAllowed(s.preferences.notifications))
       notify(
-        `${s.partner.dragon.name} brings a little update: ${s.partner.name} feels ${mood.toLowerCase()}. No need to reply right away.`,
+        `${s.partner.dragon.name} brings an update: ${s.partner.name} feels ${mood.toLowerCase()}.`,
       );
   };
+
+  const heroColors: readonly [string, string] = c.isDark
+    ? activeRole === "girl"
+      ? ["#29172A", "#142238"]
+      : ["#13263E", "#221933"]
+    : activeRole === "girl"
+      ? ["#FFF0F4", "#EDF6FF"]
+      : ["#EAF6FF", "#FFF1F5"];
+
+  const adventureColors: readonly [string, string] = c.isDark
+    ? ["#331F24", "#271F3A"]
+    : ["#FFF3EC", "#FFE9F0"];
+
   return (
     <Screen>
+      {/* Top Brand + Theme Toggle */}
       <Row>
-        <View>
-          <Eyebrow>YOUR LITTLE WORLD</Eyebrow>
-          <Copy style={{ fontSize: 23, fontWeight: "600", letterSpacing: -1 }}>
-            {APP_NAME}
-            <Copy style={{ color: c.primary }}> ♡</Copy>
-          </Copy>
+        <View style={{ gap: 2 }}>
+          <Eyebrow color={c.accent}>
+            {activeRole === "girl" ? "♀ GIRL'S SANCTUARY" : "♂ BOY'S SANCTUARY"}
+          </Eyebrow>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Text style={[styles.brandText, { color: c.text }]}>
+              {APP_NAME}
+            </Text>
+            <View style={[styles.pairedPill, { backgroundColor: c.accentSoft }]}>
+              <View
+                style={[styles.liveDot, { backgroundColor: c.emerald }]}
+              />
+              <Text style={[styles.pairedPillText, { color: c.accent }]}>
+                Paired with {s.partner.name}
+              </Text>
+            </View>
+          </View>
         </View>
-        <View
-          style={{ backgroundColor: c.sage, borderRadius: 30, padding: 12 }}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Toggle color theme"
+          onPress={() =>
+            update((prev) => ({
+              ...prev,
+              preferences: {
+                ...prev.preferences,
+                dark: !prev.preferences.dark,
+              },
+            }))
+          }
+          style={[
+            styles.themeCircle,
+            { backgroundColor: c.card, borderColor: c.line },
+          ]}
         >
-          <Feather name="sun" size={22} color={c.primary} />
-        </View>
+          <Feather
+            name={s.preferences.dark ? "moon" : "sun"}
+            size={18}
+            color={c.accent}
+          />
+        </Pressable>
       </Row>
-      <View style={{ gap: 5 }}>
+
+      {/* Greeting */}
+      <View style={{ gap: 4 }}>
         <Title>{"A little closer,\nevery day."}</Title>
         <Copy muted>
-          Welcome home, {s.profile.name}. Make room for a little us.
+          Welcome home, {s.profile.name || "love"}. Make room for a little us.
         </Copy>
       </View>
-      <View
-        style={{
-          borderRadius: 28,
-          backgroundColor: c.sage,
-          overflow: "hidden",
-          padding: 20,
-          gap: 15,
-        }}
-      >
-        <Row>
-          <Eyebrow>TWO DRAGONS. ONE COZY NEST.</Eyebrow>
-          <Copy>✦</Copy>
-        </Row>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
+
+      {/* Incoming Cross-Device Moment Banner */}
+      {latestIncoming ? (
+        <GradientCard
+          colors={
+            c.isDark ? ["#3B1929", "#1E293B"] : ["#FFE4EC", "#E0F2FE"]
+          }
+          style={{ gap: 10 }}
         >
-          <View style={{ flex: 1, alignItems: "center" }}>
-            <Dragon
-              design={s.profile.dragon}
-              size={155}
-              mood={s.profile.mood.mood}
-              animate
-              reducedMotion={s.preferences.reducedMotion}
+          <Row>
+            <Badge
+              icon="gift"
+              label={`NEW FROM ${latestIncoming.fromName.toUpperCase()}`}
+              color="#FFFFFF"
+              bg={c.partnerAccent}
             />
-            <Copy style={{ fontWeight: "700" }}>{s.profile.dragon.name}</Copy>
-            <Copy muted style={{ fontSize: 12 }}>
-              {s.profile.name} · you
-            </Copy>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss received moment"
+              onPress={markMomentsSeen}
+            >
+              <Feather name="x" size={18} color={c.muted} />
+            </Pressable>
+          </Row>
+          <Title small>
+            {latestIncoming.dragonName} delivered a &ldquo;{latestIncoming.label}
+            &rdquo;!
+          </Title>
+          <Copy muted>
+            Sent from {latestIncoming.fromName}&apos;s phone while you were
+            away.
+          </Copy>
+          <Row style={{ gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                accent
+                icon="heart"
+                title="Send love back"
+                onPress={() => {
+                  markMomentsSeen();
+                  sendMoment("Warm hug");
+                }}
+              />
+            </View>
+          </Row>
+        </GradientCard>
+      ) : null}
+
+      {/* Hero Couple Nest Card */}
+      <GradientCard colors={heroColors} style={{ padding: 20, gap: 16 }}>
+        <Row>
+          <Badge
+            icon="feather"
+            label="TWO DRAGONS · ONE COZY NEST"
+            color={c.accent}
+            bg={c.isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.85)"}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Customize dragons"
+            onPress={() => router.push("/dragons")}
+            style={[
+              styles.miniStudioPill,
+              {
+                backgroundColor: c.isDark
+                  ? "rgba(255,255,255,0.1)"
+                  : "rgba(255,255,255,0.9)",
+              },
+            ]}
+          >
+            <Feather name="sliders" size={12} color={c.text} />
+            <Text style={[styles.miniStudioText, { color: c.text }]}>
+              Studio
+            </Text>
+          </Pressable>
+        </Row>
+
+        <View style={styles.dragonsStage}>
+          <View style={styles.dragonCol}>
+            <View
+              style={[
+                styles.pedestal,
+                {
+                  backgroundColor: c.isDark
+                    ? "rgba(255,255,255,0.05)"
+                    : "rgba(255,255,255,0.65)",
+                  borderColor: c.accent,
+                },
+              ]}
+            >
+              <Dragon
+                design={s.profile.dragon}
+                size={142}
+                mood={s.profile.mood.mood}
+                animate
+                reducedMotion={s.preferences.reducedMotion}
+              />
+            </View>
+            <Text style={[styles.dragonName, { color: c.text }]}>
+              {s.profile.dragon.name}
+            </Text>
+            <View style={[styles.ownerTag, { backgroundColor: c.accentSoft }]}>
+              <Text style={[styles.ownerTagText, { color: c.accent }]}>
+                {activeRole === "girl" ? "♀" : "♂"} {s.profile.name} · You
+              </Text>
+            </View>
           </View>
-          <Copy style={{ color: "#B77667", fontSize: 25 }}>♡</Copy>
-          <View style={{ flex: 1, alignItems: "center" }}>
-            <Dragon
-              design={s.partner.dragon}
-              size={155}
-              mood={s.partner.mood.mood}
-              animate
-              reducedMotion={s.preferences.reducedMotion}
-            />
-            <Copy style={{ fontWeight: "700" }}>{s.partner.dragon.name}</Copy>
-            <Copy muted style={{ fontSize: 12 }}>
-              {s.partner.name} · sample
-            </Copy>
+
+          <View
+            style={[
+              styles.heartBridge,
+              {
+                backgroundColor: c.isDark ? "#1E293B" : "#FFFFFF",
+                borderColor: c.line,
+              },
+            ]}
+          >
+            <Text style={{ fontSize: 16 }}>💞</Text>
+          </View>
+
+          <View style={styles.dragonCol}>
+            <View
+              style={[
+                styles.pedestal,
+                {
+                  backgroundColor: c.isDark
+                    ? "rgba(255,255,255,0.05)"
+                    : "rgba(255,255,255,0.65)",
+                  borderColor: c.partnerAccent,
+                },
+              ]}
+            >
+              <Dragon
+                design={s.partner.dragon}
+                size={142}
+                mood={s.partner.mood.mood}
+                animate
+                reducedMotion={s.preferences.reducedMotion}
+              />
+            </View>
+            <Text style={[styles.dragonName, { color: c.text }]}>
+              {s.partner.dragon.name}
+            </Text>
+            <View style={[styles.ownerTag, { backgroundColor: c.partnerSoft }]}>
+              <Text style={[styles.ownerTagText, { color: c.partnerAccent }]}>
+                {partnerRole === "girl" ? "♀" : "♂"} {s.partner.name}
+              </Text>
+            </View>
           </View>
         </View>
-        <Row>
-          <View
-            style={{
-              flex: 1,
-              backgroundColor: c.card,
-              padding: 12,
-              borderRadius: 14,
-            }}
+
+        {/* Live Mood Dual Strip */}
+        <View style={styles.moodDualRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Update your mood"
+            onPress={() => router.push("/mood")}
+            style={[
+              styles.moodTile,
+              {
+                backgroundColor: c.isDark ? "#0F172A" : "#FFFFFF",
+                borderColor: c.line,
+              },
+            ]}
           >
             <Eyebrow>YOU&apos;RE FEELING</Eyebrow>
-            <Copy>{s.profile.mood.custom || s.profile.mood.mood}</Copy>
-          </View>
-          <View
-            style={{
-              flex: 1,
-              backgroundColor: c.card,
-              padding: 12,
-              borderRadius: 14,
-            }}
+            <View style={styles.moodValueRow}>
+              <Text style={{ fontSize: 16 }}>{myMoodMeta.emoji}</Text>
+              <Text
+                numberOfLines={1}
+                style={[styles.moodValueText, { color: c.text }]}
+              >
+                {s.profile.mood.custom || s.profile.mood.mood}
+              </Text>
+            </View>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Switch to ${s.partner.name}'s phone`}
+            onPress={() => switchDevice(partnerRole)}
+            style={[
+              styles.moodTile,
+              {
+                backgroundColor: c.isDark ? "#0F172A" : "#FFFFFF",
+                borderColor: c.line,
+              },
+            ]}
           >
-            <Eyebrow>PARTNER · SAMPLE</Eyebrow>
-            <Copy>{s.partner.mood.mood}</Copy>
-          </View>
-        </Row>
+            <Eyebrow>{s.partner.name.toUpperCase()} FEELS</Eyebrow>
+            <View style={styles.moodValueRow}>
+              <Text style={{ fontSize: 16 }}>{partnerMoodMeta.emoji}</Text>
+              <Text
+                numberOfLines={1}
+                style={[styles.moodValueText, { color: c.text }]}
+              >
+                {s.partner.mood.custom || s.partner.mood.mood}
+              </Text>
+            </View>
+          </Pressable>
+        </View>
+
         <Button
-          secondary
+          icon="smile"
           title="How are you, really?"
           onPress={() => router.push("/mood")}
         />
-      </View>
+      </GradientCard>
+
+      {/* Check-in Notes */}
       {s.profile.mood.note || s.profile.mood.support ? (
         <Card>
-          <Eyebrow>YOUR LITTLE CHECK-IN</Eyebrow>
-          <Copy>{s.profile.mood.note || "A little quiet is okay, too."}</Copy>
+          <Row>
+            <Badge
+              icon="edit-3"
+              label="YOUR CHECK-IN"
+              color={myMoodMeta.color}
+              bg={c.isDark ? myMoodMeta.darkSoft : myMoodMeta.soft}
+            />
+            <Copy muted style={{ fontSize: 12 }}>
+              {myMoodMeta.emoji} {s.profile.mood.custom || s.profile.mood.mood}
+            </Copy>
+          </Row>
+          <Copy style={{ fontSize: 15 }}>
+            {s.profile.mood.note || "A little quiet is okay, too."}
+          </Copy>
           {s.profile.mood.support ? (
-            <Copy muted>{s.profile.mood.support}</Copy>
+            <View
+              style={[
+                styles.supportPill,
+                { backgroundColor: c.isDark ? "#0F172A" : "#F8FAFC" },
+              ]}
+            >
+              <Feather name="heart" size={12} color={c.accent} />
+              <Text style={[styles.supportText, { color: c.muted }]}>
+                Need right now: {s.profile.mood.support}
+              </Text>
+            </View>
           ) : null}
         </Card>
       ) : null}
-      <Card>
-        <Eyebrow>PARTNER CHECK-IN · SAMPLE</Eyebrow>
-        <Copy>{s.partner.mood.note}</Copy>
-        {s.partner.mood.support ? (
-          <Copy muted>{s.partner.mood.support}</Copy>
-        ) : null}
-      </Card>
+
       <Card>
         <Row>
-          <Title small>A little moment</Title>
-          <Feather name="heart" size={20} color={c.primary} />
+          <Badge
+            icon="message-circle"
+            label={`${s.partner.name.toUpperCase()}'S CHECK-IN`}
+            color={c.partnerAccent}
+            bg={c.partnerSoft}
+          />
+          <Copy muted style={{ fontSize: 12 }}>
+            {partnerMoodMeta.emoji}{" "}
+            {s.partner.mood.custom || s.partner.mood.mood}
+          </Copy>
         </Row>
-        <Copy muted>No big words needed. Just a little “thinking of you.”</Copy>
-        <Chips
-          items={["Warm hug", "Tiny kiss", "Little love"]}
-          selected={reaction}
-          onSelect={(v) => {
-            setReaction(v);
-            notify(
-              `${v} saved as a local moment. No message was sent to another device.`,
-            );
-          }}
-        />
-        {reaction ? (
-          <View style={{ alignItems: "center" }}>
-            <Dragon
-              key={reaction}
-              design={s.profile.dragon}
-              size={95}
-              animate
-              reducedMotion={s.preferences.reducedMotion}
-            />
+        <Copy style={{ fontSize: 15 }}>
+          {s.partner.mood.note ||
+            "Thinking of you and hoping your day feels gentle."}
+        </Copy>
+        {s.partner.mood.support ? (
+          <View
+            style={[
+              styles.supportPill,
+              { backgroundColor: c.isDark ? "#0F172A" : "#F8FAFC" },
+            ]}
+          >
+            <Feather name="star" size={12} color={c.partnerAccent} />
+            <Text style={[styles.supportText, { color: c.muted }]}>
+              Would love: {s.partner.mood.support}
+            </Text>
           </View>
         ) : null}
       </Card>
-      <Row>
-        <Title small>More time for us</Title>
-        <Copy muted>✧</Copy>
-      </Row>
-      <Card style={{ backgroundColor: c.peach }}>
-        <Eyebrow>
-          {plan
-            ? "OUR NEXT LITTLE ADVENTURE"
-            : "GOOD THINGS START WITH AN IDEA"}
-        </Eyebrow>
+
+      {/* Send a Little Moment (Cross-Device Interactive!) */}
+      <Card style={{ gap: 14 }}>
+        <Row>
+          <View style={{ gap: 2, flex: 1 }}>
+            <Eyebrow color={c.accent}>INSTANT DRAGON DELIVERY</Eyebrow>
+            <Title small>Send a little moment</Title>
+          </View>
+          <IconCircle icon="send" color={c.accent} bg={c.accentSoft} />
+        </Row>
+        <Copy muted>
+          Tap a gesture—{s.profile.dragon.name} flies it straight to{" "}
+          {s.partner.name}&apos;s phone (switch phones above to see it arrive!).
+        </Copy>
+
+        <View style={styles.momentGrid}>
+          {QUICK_MOMENTS.map((item) => {
+            const active = reaction === item.label;
+            return (
+              <Pressable
+                key={item.label}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+                accessibilityState={{ selected: active }}
+                onPress={() => {
+                  setReaction(item.label);
+                  sendMoment(item.label);
+                }}
+                style={[
+                  styles.momentTile,
+                  {
+                    backgroundColor: active
+                      ? c.accentSoft
+                      : c.isDark
+                        ? "#0F172A"
+                        : "#F8FAFC",
+                    borderColor: active ? c.accent : c.line,
+                  },
+                ]}
+              >
+                <Text style={{ fontSize: 22 }}>{item.emoji}</Text>
+                <Text style={[styles.momentTitle, { color: c.text }]}>
+                  {item.label}
+                </Text>
+                <Text style={[styles.momentSub, { color: c.muted }]}>
+                  {item.sub}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {reaction ? (
+          <View style={styles.reactionPreview}>
+            <Dragon
+              key={reaction}
+              design={s.profile.dragon}
+              size={86}
+              animate
+              reducedMotion={s.preferences.reducedMotion}
+            />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Copy style={{ fontWeight: "700" }}>
+                {reaction} sent to {s.partner.name}!
+              </Copy>
+              <Copy muted style={{ fontSize: 12 }}>
+                Tap {partnerRole === "boy" ? "♂ Boy's Phone" : "♀ Girl's Phone"}{" "}
+                in the top bar to open it.
+              </Copy>
+            </View>
+          </View>
+        ) : null}
+      </Card>
+
+      {/* Next Date Adventure Spotlight */}
+      <GradientCard colors={adventureColors} style={{ gap: 13 }}>
+        <Row>
+          <Badge
+            icon="calendar"
+            label={
+              plan
+                ? "OUR NEXT DATE ADVENTURE"
+                : "GOOD THINGS START WITH AN IDEA"
+            }
+            color="#E11D48"
+            bg={c.isDark ? "rgba(244,63,94,0.22)" : "rgba(255,255,255,0.85)"}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Explore 3D map"
+            onPress={() => router.push("/map")}
+          >
+            <Feather name="compass" size={20} color="#E11D48" />
+          </Pressable>
+        </Row>
         <Title small>{plan?.title || "Something to look forward to."}</Title>
-        <Copy>
+        <Copy muted={!plan}>
           {plan
-            ? `${plan.date || "Pick a date together"} · ${plan.note}`
-            : "That café. A sunset walk. A whole day doing nothing."}
+            ? `${plan.date ? `📅 ${plan.date} · ` : ""}${plan.note}`
+            : "That cozy café, a golden-hour walk, or a spot from your 3D neighborhood map."}
         </Copy>
         <Button
+          accent
           title="+  Add a date idea"
           onPress={() => router.push("/place")}
         />
-      </Card>
+        <Button
+          secondary
+          icon="map-pin"
+          title="Explore 3D map & saved spots"
+          onPress={() => router.push("/map")}
+        />
+      </GradientCard>
+
+      {/* Simulation Quick Actions Card */}
       <Card>
         <Row>
-          <Feather name="shield" size={22} color={c.primary} />
+          <IconCircle
+            icon="repeat"
+            color={c.partnerAccent}
+            bg={c.partnerSoft}
+          />
           <View style={{ flex: 1 }}>
-            <Copy style={{ fontWeight: "600" }}>
-              Your location, your choice
-            </Copy>
+            <Copy style={{ fontWeight: "700" }}>Dual-Device Simulation</Copy>
             <Copy muted style={{ fontSize: 12 }}>
-              Live sharing is not connected · off
+              Viewing {activeRole === "girl" ? "Girl's" : "Boy's"} device ·{" "}
+              {s.places.length} spots · {s.memories.length} memories synced
             </Copy>
           </View>
         </Row>
         <Button
           secondary
-          title="Location & saved places"
-          onPress={() => router.push("/map")}
+          icon="smartphone"
+          title={`Switch to ${partnerRole === "boy" ? "Boy's" : "Girl's"} Phone (${s.partner.name})`}
+          onPress={() => switchDevice(partnerRole)}
+        />
+        <Button
+          secondary
+          icon="refresh-cw"
+          title="Preview a partner mood update"
+          onPress={simulate}
         />
       </Card>
-      <Copy muted style={{ textAlign: "center", fontSize: 11 }}>
-        LOCAL DEMO · Partner, starter places, and starter memories are sample
-        content.
-      </Copy>
-      <Button
-        secondary
-        title="Preview a partner mood update"
-        onPress={simulate}
-      />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  brandText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 23,
+    fontWeight: "800",
+    letterSpacing: -0.7,
+  },
+  pairedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  pairedPillText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  themeCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  miniStudioPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  miniStudioText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  dragonsStage: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  dragonCol: {
+    flex: 1,
+    alignItems: "center",
+    gap: 6,
+  },
+  pedestal: {
+    width: 148,
+    height: 148,
+    borderRadius: 74,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heartBridge: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginHorizontal: -6,
+    zIndex: 2,
+    elevation: 3,
+  },
+  dragonName: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 15,
+    fontWeight: "800",
+    marginTop: 2,
+  },
+  ownerTag: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  ownerTagText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  moodDualRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  moodTile: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    gap: 4,
+  },
+  moodValueRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  moodValueText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 14,
+    fontWeight: "700",
+    flex: 1,
+  },
+  supportPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 12,
+    alignSelf: "flex-start",
+  },
+  supportText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  momentGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  momentTile: {
+    width: "48%",
+    flexGrow: 1,
+    padding: 13,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    gap: 3,
+  },
+  momentTitle: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 13.5,
+    fontWeight: "700",
+    marginTop: 2,
+  },
+  momentSub: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 11,
+  },
+  reactionPreview: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingTop: 4,
+  },
+});

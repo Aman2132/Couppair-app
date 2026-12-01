@@ -1,18 +1,26 @@
-import { closeEditor } from "../services/navigation";
 import React, { useState } from "react";
+import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import { closeEditor } from "../services/navigation";
 import {
+  Badge,
   Button,
   Card,
   Chips,
   Copy,
+  Eyebrow,
   Field,
+  HeaderBar,
+  IconCircle,
+  Row,
   Screen,
   Title,
+  useColors,
 } from "../components/ui";
 import { Place, PlaceStatus, uid } from "../domain/models";
 import { useNest } from "../state/store";
 import { validDate } from "../domain/dates";
+
 export default function PlaceEditor() {
   const { id, suggestedTitle, suggestedNote } = useLocalSearchParams<{
     id?: string;
@@ -20,6 +28,7 @@ export default function PlaceEditor() {
     suggestedNote?: string;
   }>();
   const { state, update, notify } = useNest();
+  const c = useColors();
   const existing = state.places.find((p) => p.id === id);
   const [title, setTitle] = useState(
     existing?.title ||
@@ -32,6 +41,7 @@ export default function PlaceEditor() {
   const [date, setDate] = useState(existing?.date || "");
   const [status, setStatus] = useState<PlaceStatus>(existing?.status || "idea");
   const [confirm, setConfirm] = useState(false);
+
   const save = (memory = false) => {
     if (!title.trim()) {
       notify("Give your idea a title.");
@@ -51,6 +61,7 @@ export default function PlaceEditor() {
       note,
       date,
       status: memory ? "visited" : status,
+      addedBy: existing?.addedBy ?? (state.simulation?.activeDevice ?? "girl"),
     };
     update((s) => ({
       ...s,
@@ -62,47 +73,74 @@ export default function PlaceEditor() {
       router.replace({ pathname: "/memory", params: { placeId: place.id } });
     else closeEditor("/map");
   };
+
   return (
     <Screen>
+      <HeaderBar
+        title="Saved places"
+        onBack={() => closeEditor("/map")}
+        right={<Badge icon="map-pin" label={existing ? "EDIT SPOT" : "NEW IDEA"} />}
+      />
+
+      <Row>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Title>{existing ? "A plan to keep." : "A little idea for us."}</Title>
+          <Copy muted>
+            Shared across both phones for your next date adventure.
+          </Copy>
+        </View>
+        <IconCircle icon="compass" color={c.accent} bg={c.accentSoft} />
+      </Row>
+
+      <Card style={{ gap: 14 }}>
+        <Field
+          label="Place or date title"
+          value={title}
+          onChangeText={setTitle}
+          maxLength={90}
+          placeholder="An evening at our favorite café"
+        />
+        <Field
+          label="A note"
+          value={note}
+          onChangeText={setNote}
+          multiline
+          placeholder="What would make it special?"
+        />
+        <Field
+          label="Date and time (optional)"
+          value={date}
+          onChangeText={setDate}
+          placeholder="2026-12-05 17:30"
+          maxLength={16}
+        />
+      </Card>
+
+      <Card style={{ gap: 10 }}>
+        <Eyebrow color={c.accent}>DATE STATUS</Eyebrow>
+        <Copy muted style={{ fontSize: 12 }}>
+          Planned dates appear right on both Home screens
+        </Copy>
+        <Chips
+          items={["idea", "planned", "visited", "favorite"] as const}
+          selected={status}
+          onSelect={setStatus}
+        />
+      </Card>
+
+      <Button
+        accent
+        icon="bookmark"
+        title="Save our idea"
+        onPress={() => save()}
+      />
       <Button
         secondary
-        title="‹ Saved places"
-        onPress={() => closeEditor("/map")}
-      />
-      <Title>{existing ? "A plan to keep." : "A little idea for us."}</Title>
-      <Field
-        label="Place or date title"
-        value={title}
-        onChangeText={setTitle}
-        maxLength={90}
-        placeholder="An evening at our favorite café"
-      />
-      <Field
-        label="A note"
-        value={note}
-        onChangeText={setNote}
-        multiline
-        placeholder="What would make it special?"
-      />
-      <Field
-        label="Date and time (optional)"
-        value={date}
-        onChangeText={setDate}
-        placeholder="2026-12-05 17:30"
-        maxLength={16}
-      />
-      <Copy>Keep it as an idea, or make a plan.</Copy>
-      <Chips
-        items={["idea", "planned", "visited", "favorite"] as const}
-        selected={status}
-        onSelect={setStatus}
-      />
-      <Button title="Save our idea" onPress={() => save()} />
-      <Button
-        secondary
+        icon="camera"
         title="Mark visited & save a memory"
         onPress={() => save(true)}
       />
+
       {existing ? (
         <Card>
           {confirm ? (
@@ -133,6 +171,7 @@ export default function PlaceEditor() {
           ) : (
             <Button
               secondary
+              icon="trash-2"
               title="Delete place"
               onPress={() => setConfirm(true)}
             />

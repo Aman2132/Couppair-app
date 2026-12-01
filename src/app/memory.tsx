@@ -1,26 +1,34 @@
-import { closeEditor } from "../services/navigation";
 import React, { useState } from "react";
-import { Image } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
+import { closeEditor } from "../services/navigation";
 import {
+  Badge,
   Button,
   Card,
   Chips,
   Copy,
+  Eyebrow,
   Field,
+  HeaderBar,
+  IconCircle,
+  Row,
   Screen,
   Title,
+  useColors,
 } from "../components/ui";
 import { useNest } from "../state/store";
 import { Memory, uid } from "../domain/models";
 import { deleteLocalPhoto, pickLocalPhoto } from "../services/platform";
 import { localDate, validDate } from "../domain/dates";
+
 export default function MemoryEditor() {
   const { id, placeId } = useLocalSearchParams<{
     id?: string;
     placeId?: string;
   }>();
   const { state, update, notify } = useNest();
+  const c = useColors();
   const existing = state.memories.find((m) => m.id === id);
   const [title, setTitle] = useState(existing?.title || "");
   const [note, setNote] = useState(existing?.note || "");
@@ -32,9 +40,11 @@ export default function MemoryEditor() {
   );
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+
   const cleanup = async () => {
     if (photo && photo !== existing?.photo) await deleteLocalPhoto(photo);
   };
+
   const save = async () => {
     if (!title.trim() || !validDate(date)) {
       notify("Add a title and a valid date using YYYY-MM-DD.");
@@ -48,6 +58,7 @@ export default function MemoryEditor() {
       photo,
       sticker,
       placeId: selectedPlace || undefined,
+      addedBy: existing?.addedBy ?? (state.simulation?.activeDevice ?? "girl"),
     };
     update((s) => ({
       ...s,
@@ -58,93 +69,124 @@ export default function MemoryEditor() {
     if (existing?.photo !== photo) await deleteLocalPhoto(existing?.photo);
     closeEditor("/memories");
   };
+
   return (
     <Screen>
-      <Button
-        secondary
-        title="‹ Memories"
-        onPress={() => {
+      <HeaderBar
+        title="Memories"
+        onBack={() => {
           void cleanup();
           closeEditor("/memories");
         }}
+        right={<Badge icon="heart" label={existing ? "EDIT MEMORY" : "NEW MOMENT"} />}
       />
-      <Title>A moment worth keeping.</Title>
-      <Field
-        label="Memory title"
-        value={title}
-        onChangeText={setTitle}
-        maxLength={90}
-      />
-      <Field
-        label="Date (YYYY-MM-DD)"
-        value={date}
-        onChangeText={setDate}
-        maxLength={10}
-      />
-      <Field
-        label="The little details"
-        value={note}
-        onChangeText={setNote}
-        multiline
-        maxLength={1200}
-      />
-      <Copy>Associated place</Copy>
-      <Chips
-        items={["No place", ...state.places.map((p) => p.title)]}
-        selected={
-          state.places.find((p) => p.id === selectedPlace)?.title || "No place"
-        }
-        onSelect={(v) =>
-          setSelectedPlace(state.places.find((p) => p.title === v)?.id || "")
-        }
-      />
-      <Copy>A dragon sticker</Copy>
-      <Chips
-        items={["Little love", "Warm hug", "Tiny adventure", "Pure magic"]}
-        selected={sticker}
-        onSelect={setSticker}
-      />
-      {photo ? (
-        <>
-          <Image
-            source={{ uri: photo }}
-            accessibilityLabel="Selected memory photo"
-            style={{ width: "100%", height: 220, borderRadius: 20 }}
-          />
-          <Button
-            secondary
-            title="Remove photo"
-            onPress={() => {
-              void cleanup();
-              setPhoto(undefined);
-            }}
-          />
-        </>
-      ) : null}
-      <Button
-        secondary
-        title={
-          busy ? "Opening photos…" : "Attach a photo · stored on this device"
-        }
-        disabled={busy}
-        onPress={() => {
-          setBusy(true);
-          void pickLocalPhoto()
-            .then(async (uri) => {
-              if (uri) {
-                await cleanup();
-                setPhoto(uri);
-              }
-            })
-            .catch(() =>
-              notify(
-                "Could not open photos. Check your photo access or try a smaller image.",
-              ),
+
+      <Row>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Title>A moment worth keeping.</Title>
+          <Copy muted>Saved in your shared couple scrapbook.</Copy>
+        </View>
+        <IconCircle icon="camera" color={c.accent} bg={c.accentSoft} />
+      </Row>
+
+      <Card style={{ gap: 14 }}>
+        <Field
+          label="Memory title"
+          value={title}
+          onChangeText={setTitle}
+          placeholder="Our quiet afternoon"
+          maxLength={90}
+        />
+        <Field
+          label="Date (YYYY-MM-DD)"
+          value={date}
+          onChangeText={setDate}
+          maxLength={10}
+        />
+        <Field
+          label="The little details"
+          value={note}
+          onChangeText={setNote}
+          multiline
+          placeholder="Write down what made this day feel special…"
+          maxLength={1200}
+        />
+      </Card>
+
+      <Card style={{ gap: 10 }}>
+        <Eyebrow color={c.accent}>ASSOCIATED PLACE</Eyebrow>
+        <Chips
+          items={["No place", ...state.places.map((p) => p.title)]}
+          selected={
+            state.places.find((p) => p.id === selectedPlace)?.title ||
+            "No place"
+          }
+          onSelect={(v) =>
+            setSelectedPlace(
+              state.places.find((p) => p.title === v)?.id || "",
             )
-            .finally(() => setBusy(false));
-        }}
-      />
+          }
+        />
+      </Card>
+
+      <Card style={{ gap: 10 }}>
+        <Eyebrow color={c.accent}>MOOD STICKER</Eyebrow>
+        <Chips
+          items={["Little love", "Warm hug", "Tiny adventure", "Pure magic"]}
+          selected={sticker}
+          onSelect={setSticker}
+        />
+      </Card>
+
+      <Card style={{ gap: 12 }}>
+        <Eyebrow color={c.accent}>PHOTO SNAPSHOT</Eyebrow>
+        {photo ? (
+          <>
+            <Image
+              source={{ uri: photo }}
+              accessibilityLabel="Selected memory photo"
+              style={styles.previewImage}
+            />
+            <Button
+              secondary
+              icon="x"
+              title="Remove photo"
+              onPress={() => {
+                void cleanup();
+                setPhoto(undefined);
+              }}
+            />
+          </>
+        ) : null}
+        <Button
+          secondary
+          icon="image"
+          title={
+            busy ? "Opening photos…" : "Attach a photo · stored on this device"
+          }
+          disabled={busy}
+          onPress={() => {
+            setBusy(true);
+            void pickLocalPhoto()
+              .then(async (uri) => {
+                if (uri) {
+                  await cleanup();
+                  setPhoto(uri);
+                }
+              })
+              .catch(() =>
+                notify(
+                  "Could not open photos. Check your photo access or try a smaller image.",
+                ),
+              )
+              .finally(() => setBusy(false));
+          }}
+        />
+      </Card>
+
       <Button
+        accent
+        icon="check"
         title="Save this moment"
         disabled={busy}
         onPress={() => {
@@ -153,6 +195,7 @@ export default function MemoryEditor() {
           );
         }}
       />
+
       {existing ? (
         <Card>
           {confirm ? (
@@ -180,6 +223,7 @@ export default function MemoryEditor() {
           ) : (
             <Button
               secondary
+              icon="trash-2"
               title="Delete memory"
               onPress={() => setConfirm(true)}
             />
@@ -189,3 +233,11 @@ export default function MemoryEditor() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  previewImage: {
+    width: "100%",
+    height: 225,
+    borderRadius: 18,
+  },
+});

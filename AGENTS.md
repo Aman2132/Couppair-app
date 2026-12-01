@@ -23,6 +23,11 @@ npx expo install --fix      # fix incompatible package versions
 
 Run lint and typecheck before declaring any task done.
 
+## Android & Web Testing
+
+- **Android (Emulator or USB Device):** Launch/connect the `expo-dev-client` build via Metro (`npx expo start --dev-client`) and `android install`, then use the **Android CLI** plugin (`android layout`, `android screen capture`, and `adb shell input`) to inspect UI hierarchies, visually verify screens, and test both **Girl's Device** and **Boy's Device** in Simulation Mode.
+- **Web:** Use `npm run test:browser` (Playwright) or the **Chrome DevTools** MCP tools / Browser subagent against `npx expo start --web`.
+
 ## Navigation & Routing
 
 - Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.

@@ -1,13 +1,17 @@
 import React, { useState } from "react";
-import { Switch } from "react-native";
+import { StyleSheet, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
 import {
+  Badge,
   Button,
   Card,
   Copy,
   Eyebrow,
   Field,
+  GradientCard,
+  IconCircle,
   Row,
+  SANS_MEDIUM,
   Screen,
   Title,
   useColors,
@@ -15,16 +19,28 @@ import {
 import { useNest } from "../../state/store";
 import { exportData, deleteLocalPhoto } from "../../services/platform";
 import { stopFloatingDragon } from "../../services/floatingDragon";
+
 export default function Settings() {
-  const { state, update, reset, notify } = useNest();
+  const { state } = useNest();
+  const activeRole = state.simulation?.activeDevice ?? "girl";
+  return <SettingsContent key={activeRole} />;
+}
+
+function SettingsContent() {
+  const { state, update, switchDevice, sendMoment, reset, notify } = useNest();
   const c = useColors();
+  const activeRole = state.simulation?.activeDevice ?? "girl";
+  const partnerRole = activeRole === "girl" ? "boy" : "girl";
+
   const [name, setName] = useState(state.profile.name);
   const [from, setFrom] = useState(state.preferences.notifications.from);
   const [to, setTo] = useState(state.preferences.notifications.to);
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+
   const toggle = (key: "dark" | "reducedMotion", value: boolean) =>
     update((s) => ({ ...s, preferences: { ...s.preferences, [key]: value } }));
+
   const notif = (key: "enabled" | "quiet", value: boolean) =>
     update((s) => ({
       ...s,
@@ -33,12 +49,101 @@ export default function Settings() {
         notifications: { ...s.preferences.notifications, [key]: value },
       },
     }));
+
+  const toggleSimBar = (value: boolean) =>
+    update((s) => ({
+      ...s,
+      simulation: {
+        enabled: value,
+        activeDevice: s.simulation?.activeDevice ?? "girl",
+        moments: s.simulation?.moments ?? [],
+      },
+    }));
+
   return (
     <Screen>
-      <Eyebrow>MAKE YOURSELF AT HOME</Eyebrow>
-      <Title>Your nest, your way.</Title>
+      <Row>
+        <View style={{ gap: 2, flex: 1 }}>
+          <Eyebrow color={c.accent}>PREFERENCES & LAB</Eyebrow>
+          <Title>Your nest, your way.</Title>
+        </View>
+        <IconCircle icon="sliders" color={c.accent} bg={c.accentSoft} />
+      </Row>
+
+      {/* Dual-Device Simulation Lab Card */}
+      <GradientCard
+        colors={
+          c.isDark ? ["#1C2540", "#2A1934"] : ["#EEF6FF", "#FFF0F4"]
+        }
+        style={{ gap: 13 }}
+      >
+        <Row>
+          <Badge
+            icon="smartphone"
+            label="TESTING SIMULATION LAB"
+            color={c.accent}
+            bg={c.isDark ? "rgba(15,23,42,0.75)" : "rgba(255,255,255,0.92)"}
+          />
+          <Text style={[styles.activePhoneBadge, { color: c.text }]}>
+            Active: {activeRole === "girl" ? "♀ Girl's" : "♂ Boy's"}
+          </Text>
+        </Row>
+
+        <Title small>Switch between Girl & Boy devices</Title>
+        <Copy muted>
+          Test how check-ins, 3D dragons, date plans, memories, and live moments
+          look from both phones on a single device.
+        </Copy>
+
+        <Row style={{ gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Button
+              accent={activeRole === "girl"}
+              secondary={activeRole !== "girl"}
+              title="♀ Girl's Device"
+              onPress={() => switchDevice("girl")}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button
+              accent={activeRole === "boy"}
+              secondary={activeRole !== "boy"}
+              title="♂ Boy's Device"
+              onPress={() => switchDevice("boy")}
+            />
+          </View>
+        </Row>
+
+        <Button
+          secondary
+          icon="send"
+          title={`Send test hug to ${state.partner.name}'s phone`}
+          onPress={() => sendMoment("Warm hug")}
+        />
+
+        <Row>
+          <Copy style={{ fontWeight: "600" }}>Show top device switcher bar</Copy>
+          <Switch
+            accessibilityLabel="Show top device switcher bar"
+            value={state.simulation?.enabled !== false}
+            onValueChange={toggleSimBar}
+            trackColor={{ true: c.accent }}
+          />
+        </Row>
+      </GradientCard>
+
+      {/* Profile & Dragon */}
       <Card>
-        <Title small>You & your dragon</Title>
+        <Row>
+          <IconCircle icon="user" color={c.accent} bg={c.accentSoft} />
+          <View style={{ flex: 1 }}>
+            <Title small>You & your dragon</Title>
+            <Copy muted style={{ fontSize: 12 }}>
+              Editing {activeRole === "girl" ? "Girl's" : "Boy's"} profile ·
+              Companion: {state.profile.dragon.name}
+            </Copy>
+          </View>
+        </Row>
         <Field
           label="Your name"
           value={name}
@@ -46,6 +151,8 @@ export default function Settings() {
           maxLength={40}
         />
         <Button
+          accent
+          icon="check"
           title="Save profile"
           onPress={() => {
             if (!name.trim()) {
@@ -56,73 +163,118 @@ export default function Settings() {
               ...s,
               profile: { ...s.profile, name: name.trim() },
             }));
-            notify("Profile saved.");
+            notify("Profile saved across your nest.");
           }}
         />
         <Button
           secondary
+          icon="feather"
           title="Edit my dragon"
           onPress={() => router.push("/dragons")}
         />
       </Card>
+
+      {/* Appearance & Companion */}
       <Card>
-        <Title small>A comfortable pace</Title>
+        <Row>
+          <IconCircle icon="layers" color={c.violet} bg={c.isDark ? "#2C2247" : "#EDE9FE"} />
+          <View style={{ flex: 1 }}>
+            <Title small>Appearance & companion</Title>
+            <Copy muted style={{ fontSize: 12 }}>
+              Overlay bubble, dark mode, and motion
+            </Copy>
+          </View>
+        </Row>
+
         <Button
           secondary
+          icon="external-link"
           title="Floating dragon over other apps"
           onPress={() => router.push("/floating")}
         />
-        <Row>
-          <Copy>Dark theme</Copy>
+
+        <Row style={styles.settingRow}>
+          <View style={{ flex: 1 }}>
+            <Copy style={{ fontWeight: "600" }}>Dark theme</Copy>
+            <Copy muted style={{ fontSize: 12 }}>
+              Midnight palette across tabs & 3D map
+            </Copy>
+          </View>
           <Switch
             accessibilityLabel="Dark theme"
             value={state.preferences.dark}
             onValueChange={(v) => toggle("dark", v)}
-            trackColor={{ true: c.primary }}
+            trackColor={{ true: c.accent }}
           />
         </Row>
-        <Row>
-          <Copy>Reduced motion</Copy>
+
+        <Row style={styles.settingRow}>
+          <View style={{ flex: 1 }}>
+            <Copy style={{ fontWeight: "600" }}>Reduced motion</Copy>
+            <Copy muted style={{ fontSize: 12 }}>
+              Calmer transitions and 3D animations
+            </Copy>
+          </View>
           <Switch
             accessibilityLabel="Reduced motion"
             value={state.preferences.reducedMotion}
             onValueChange={(v) => toggle("reducedMotion", v)}
+            trackColor={{ true: c.accent }}
           />
         </Row>
-        <Copy muted>
-          Device reduced-motion settings are respected automatically too.
-        </Copy>
       </Card>
+
+      {/* Gentle Notifications */}
       <Card>
-        <Title small>Gentle updates</Title>
         <Row>
-          <Copy>In-app mood banners</Copy>
+          <IconCircle icon="bell" color={c.amber} bg={c.isDark ? "#3B2E16" : "#FEF3C7"} />
+          <View style={{ flex: 1 }}>
+            <Title small>Gentle updates</Title>
+            <Copy muted style={{ fontSize: 12 }}>
+              Quiet hours and in-app check-in banners
+            </Copy>
+          </View>
+        </Row>
+
+        <Row style={styles.settingRow}>
+          <Copy style={{ fontWeight: "600" }}>In-app mood banners</Copy>
           <Switch
             accessibilityLabel="In-app mood banners"
             value={state.preferences.notifications.enabled}
             onValueChange={(v) => notif("enabled", v)}
+            trackColor={{ true: c.accent }}
           />
         </Row>
-        <Row>
-          <Copy>Quiet hours</Copy>
+
+        <Row style={styles.settingRow}>
+          <Copy style={{ fontWeight: "600" }}>Quiet hours</Copy>
           <Switch
             accessibilityLabel="Quiet hours"
             value={state.preferences.notifications.quiet}
             onValueChange={(v) => notif("quiet", v)}
+            trackColor={{ true: c.accent }}
           />
         </Row>
-        <Field
-          label="Quiet from (24-hour HH:mm)"
-          value={from}
-          onChangeText={setFrom}
-          maxLength={5}
-        />
-        <Field
-          label="Until (24-hour HH:mm)"
-          value={to}
-          onChangeText={setTo}
-          maxLength={5}
-        />
+
+        <Row style={{ gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Field
+              label="Quiet from (HH:mm)"
+              value={from}
+              onChangeText={setFrom}
+              maxLength={5}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field
+              label="Until (HH:mm)"
+              value={to}
+              onChangeText={setTo}
+              maxLength={5}
+            />
+          </View>
+        </Row>
+
         <Button
           secondary
           title="Save quiet hours"
@@ -141,31 +293,33 @@ export default function Settings() {
             notify("Quiet hours saved in your device timezone.");
           }}
         />
-        <Copy muted>
-          In-app notifications only. Push delivery is not configured. Quiet
-          hours silence sample partner mood banners.
-        </Copy>
       </Card>
+
+      {/* Privacy & Data */}
       <Card>
-        <Title small>Private, by design.</Title>
-        <Copy>
-          This demo saves profiles, moods, places, memories, and photo files on
-          this device. It does not connect to another person or upload your
-          media. Local storage is not encrypted. Your device backup settings may
-          include this data.
-        </Copy>
-        <Copy>
-          Location stays off by default. The optional one-time preview saves
-          coordinates locally until you remove them. Continuous and background
-          tracking are not implemented.
+        <Row>
+          <IconCircle icon="shield" color={c.emerald} bg={c.isDark ? "#15372C" : "#DDFBEE"} />
+          <View style={{ flex: 1 }}>
+            <Title small>Private, by design.</Title>
+            <Copy muted style={{ fontSize: 12 }}>
+              On-device storage · Zero background tracking
+            </Copy>
+          </View>
+        </Row>
+        <Copy muted>
+          Profiles, moods, places, memories, and photos stay on this device.
+          Location stays off by default with no continuous or background
+          tracking.
         </Copy>
         <Button
           secondary
+          icon="map-pin"
           title="Manage location privacy"
           onPress={() => router.push("/map")}
         />
         <Button
           secondary
+          icon="download"
           title="Export my local data as JSON"
           disabled={busy}
           onPress={() => {
@@ -175,26 +329,19 @@ export default function Settings() {
               .finally(() => setBusy(false));
           }}
         />
-        <Copy muted>
-          Exports include saved coordinates. Native photo exports contain local
-          file paths, not the image files.
-        </Copy>
       </Card>
+
+      {/* Pairing & Reset */}
       <Card>
-        <Title small>Pairing · local demo</Title>
-        <Copy>
-          Paired with sample partner {state.partner.name}. Both demo acceptances
-          are recorded on this device.
-        </Copy>
-        <Button
-          secondary
-          title="Create another invitation"
-          onPress={() =>
-            notify(
-              "You already have a cozy nest. Disconnect below before creating another invitation.",
-            )
-          }
-        />
+        <Row>
+          <IconCircle icon="link" color={c.partnerAccent} bg={c.partnerSoft} />
+          <View style={{ flex: 1 }}>
+            <Title small>Pairing & reset</Title>
+            <Copy muted style={{ fontSize: 12 }}>
+              Paired with {state.partner.name} ({partnerRole === "boy" ? "Boy" : "Girl"})
+            </Copy>
+          </View>
+        </Row>
         <Button
           secondary
           title="Disconnect our demo pairing"
@@ -206,11 +353,11 @@ export default function Settings() {
           onPress={() => setConfirm("delete")}
         />
         {confirm ? (
-          <>
+          <View style={styles.confirmBox}>
             <Copy>
               {confirm === "delete"
                 ? "Erase this entire local nest, including saved memories and photos? This cannot be undone."
-                : "Disconnect and clear shared demo content? Your profile and dragon will stay. Location previews will be cleared."}
+                : "Disconnect and clear shared demo content? Your profile and dragon will stay."}
             </Copy>
             <Button
               danger
@@ -258,12 +405,28 @@ export default function Settings() {
               title="Keep our nest"
               onPress={() => setConfirm("")}
             />
-          </>
+          </View>
         ) : null}
       </Card>
+
       <Copy muted style={{ textAlign: "center", fontSize: 12 }}>
-        {"couppair · a little world for two\nVersion 1.0 · local demo"}
+        {"couppair · crafted for two\nVersion 1.0 · Dual-Device Simulation Ready"}
       </Copy>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  activePhoneBadge: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  settingRow: {
+    paddingVertical: 4,
+  },
+  confirmBox: {
+    paddingTop: 6,
+    gap: 10,
+  },
+});

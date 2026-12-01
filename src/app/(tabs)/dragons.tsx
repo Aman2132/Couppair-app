@@ -1,162 +1,366 @@
 import React, { useState } from "react";
-import { View, Pressable } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { Dragon } from "../../components/Dragon";
 import {
+  Badge,
   Button,
   Card,
   Chips,
   Copy,
   Eyebrow,
   Field,
+  GradientCard,
+  IconCircle,
+  Row,
+  SANS_MEDIUM,
   Screen,
   Title,
   useColors,
 } from "../../components/ui";
 import { defaultDragon, DragonDesign } from "../../domain/models";
 import { useNest } from "../../state/store";
-const palette = [
-  "#A4BC94",
-  "#DCA294",
-  "#B4A6CF",
-  "#94B8CC",
-  "#E0BD77",
-  "#CB9EA9",
+
+const BODY_PALETTE = [
+  "#8FB996",
+  "#E8998D",
+  "#7FAEDB",
+  "#B497D6",
+  "#E6B86A",
+  "#DF8BA7",
+  "#68B8B2",
+  "#F4A261",
+  "#94A3B8",
+  "#E8D9A2",
 ];
+
+const ACCENT_PALETTE = [
+  "#F3DFB2",
+  "#FBE0B4",
+  "#FFD6E0",
+  "#D8F3DC",
+  "#DBEAFE",
+  "#EDE9FE",
+  "#FFE5D9",
+  "#FFFFFF",
+];
+
 export default function Dragons() {
-  const { state, update, notify } = useNest();
-  const [owner, setOwner] = useState("My dragon");
-  const [draft, setDraft] = useState({ ...state.profile.dragon });
+  const { state } = useNest();
+  const activeRole = state.simulation?.activeDevice ?? "girl";
+  return <DragonsStudio key={activeRole} />;
+}
+
+function DragonsStudio() {
+  const { state, update, switchDevice, notify } = useNest();
   const c = useColors();
+  const activeRole = state.simulation?.activeDevice ?? "girl";
+  const partnerRole = activeRole === "girl" ? "boy" : "girl";
+
+  const [owner, setOwner] = useState<"mine" | "partner">("mine");
+  const [draft, setDraft] = useState<DragonDesign>({
+    ...state.profile.dragon,
+  });
+
   const edit = <K extends keyof DragonDesign>(key: K, value: DragonDesign[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
-  const design = owner === "My dragon" ? draft : state.partner.dragon;
+
+  const design = owner === "mine" ? draft : state.partner.dragon;
+  const stageColors: readonly [string, string] = c.isDark
+    ? ["#1A243B", "#261A35"]
+    : ["#EEF6FF", "#FFF0F5"];
+
   return (
     <Screen>
-      <Eyebrow>A LITTLE MAGIC, ALL YOURS</Eyebrow>
-      <Title>Meet your dragon.</Title>
+      <Row>
+        <View style={{ gap: 2, flex: 1 }}>
+          <Eyebrow color={c.accent}>3D COMPANION STUDIO</Eyebrow>
+          <Title>Meet your dragon.</Title>
+        </View>
+        <IconCircle icon="feather" color={c.accent} bg={c.accentSoft} />
+      </Row>
+
       <Copy muted>
-        A companion with your colors, your quirks, your kind of cozy.
+        Sculpt colors, wings, horns, and accessories—changes sync instantly
+        across both phones.
       </Copy>
-      <Chips
-        items={["My dragon", "Partner · sample"]}
-        selected={owner}
-        onSelect={setOwner}
-      />
+
+      {/* Segmented Owner Picker */}
       <View
-        style={{
-          backgroundColor: c.sage,
-          alignItems: "center",
-          borderRadius: 30,
-          padding: 18,
-        }}
+        style={[
+          styles.segmentTrack,
+          { backgroundColor: c.isDark ? "#151F32" : "#E2E8F0" },
+        ]}
       >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: owner === "mine" }}
+          onPress={() => setOwner("mine")}
+          style={[
+            styles.segmentBtn,
+            owner === "mine" && {
+              backgroundColor: c.card,
+              elevation: 2,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.segmentText,
+              { color: owner === "mine" ? c.accent : c.muted },
+            ]}
+          >
+            {activeRole === "girl" ? "♀" : "♂"} My dragon ({draft.name})
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: owner === "partner" }}
+          onPress={() => setOwner("partner")}
+          style={[
+            styles.segmentBtn,
+            owner === "partner" && {
+              backgroundColor: c.card,
+              elevation: 2,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.segmentText,
+              { color: owner === "partner" ? c.partnerAccent : c.muted },
+            ]}
+          >
+            {partnerRole === "girl" ? "♀" : "♂"} {state.partner.name}&apos;s (
+            {state.partner.dragon.name})
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* 3D Interactive Stage */}
+      <GradientCard
+        colors={stageColors}
+        style={{ alignItems: "center", paddingVertical: 20, gap: 10 }}
+      >
+        <View style={styles.stageTopRow}>
+          <Badge
+            icon="box"
+            label="3D INTERACTIVE"
+            color={owner === "mine" ? c.accent : c.partnerAccent}
+            bg={c.isDark ? "rgba(15,23,42,0.7)" : "rgba(255,255,255,0.9)"}
+          />
+          <View
+            style={[
+              styles.colorPreviewPair,
+              {
+                backgroundColor: c.isDark
+                  ? "rgba(15,23,42,0.7)"
+                  : "rgba(255,255,255,0.9)",
+              },
+            ]}
+          >
+            <View
+              style={[styles.miniDot, { backgroundColor: design.body }]}
+            />
+            <View
+              style={[styles.miniDot, { backgroundColor: design.accent }]}
+            />
+            <Text style={[styles.traitSummary, { color: c.text }]}>
+              {design.accessory === "none" ? "natural" : design.accessory}
+            </Text>
+          </View>
+        </View>
+
         <Dragon
           design={design}
-          size={250}
+          size={240}
           interactive
           visibleOn="/dragons"
-          mood={state.profile.mood.mood}
+          mood={
+            owner === "mine"
+              ? state.profile.mood.mood
+              : state.partner.mood.mood
+          }
           reducedMotion={state.preferences.reducedMotion}
         />
-        <Title small>{design.name}</Title>
-        <Copy muted style={{ fontSize: 12 }}>
-          Made in 3D. Turn to see every little detail.
-        </Copy>
-      </View>
-      {owner !== "My dragon" ? (
-        <Card>
-          <Copy>
-            This is {state.partner.name}&apos;s sample dragon. Each person edits
-            their own design.
+
+        <View style={{ alignItems: "center", gap: 3 }}>
+          <Title small>{design.name}</Title>
+          <Copy muted style={{ fontSize: 12 }}>
+            {design.wings} wings · {design.horns} horns · {design.tail} tail
           </Copy>
+        </View>
+      </GradientCard>
+
+      {owner !== "mine" ? (
+        <Card style={{ gap: 12 }}>
+          <Row>
+            <IconCircle
+              icon="smartphone"
+              color={c.partnerAccent}
+              bg={c.partnerSoft}
+            />
+            <View style={{ flex: 1 }}>
+              <Title small>{state.partner.name}&apos;s Companion</Title>
+              <Copy muted style={{ fontSize: 12 }}>
+                Each partner customizes their own dragon on their phone.
+              </Copy>
+            </View>
+          </Row>
+          <Button
+            accent
+            icon="repeat"
+            title={`Switch to ${state.partner.name}'s Phone to customize`}
+            onPress={() => switchDevice(partnerRole)}
+          />
         </Card>
       ) : (
         <>
-          <Field
-            label="Dragon name"
-            value={draft.name}
-            onChangeText={(v) => edit("name", v)}
-            maxLength={30}
-          />
-          {(["body", "accent"] as const).map((key) => (
-            <Card key={key}>
-              <Copy style={{ fontWeight: "600" }}>
-                {key === "body" ? "Body color" : "Accent color"}
-              </Copy>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 9 }}>
-                {[...palette, "#E8D9A2"].map((color) => (
-                  <Pressable
-                    key={color}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${key} ${color}`}
-                    accessibilityState={{ selected: draft[key] === color }}
-                    onPress={() => edit(key, color)}
-                    style={{
-                      backgroundColor: color,
-                      width: 44,
-                      height: 44,
-                      borderRadius: 22,
-                      borderWidth: draft[key] === color ? 3 : 0,
-                      borderColor: c.text,
-                      justifyContent: "center",
-                      alignItems: "center",
-                    }}
-                  >
-                    {draft[key] === color ? <Copy>✓</Copy> : null}
-                  </Pressable>
-                ))}
+          <Card>
+            <Field
+              label="Dragon name"
+              value={draft.name}
+              onChangeText={(v) => edit("name", v)}
+              maxLength={30}
+              placeholder="Give your dragon a name"
+            />
+          </Card>
+
+          {(
+            [
+              {
+                key: "body",
+                title: "Scale color",
+                sub: "Primary 3D body shade",
+                swatches: BODY_PALETTE,
+              },
+              {
+                key: "accent",
+                title: "Belly & wing tint",
+                sub: "Secondary highlight tone",
+                swatches: ACCENT_PALETTE,
+              },
+            ] as const
+          ).map(({ key, title, sub, swatches }) => (
+            <Card key={key} style={{ gap: 12 }}>
+              <View style={{ gap: 2 }}>
+                <Text style={[styles.sectionTitle, { color: c.text }]}>
+                  {title}
+                </Text>
+                <Copy muted style={{ fontSize: 12 }}>
+                  {sub}
+                </Copy>
+              </View>
+              <View style={styles.swatchRow}>
+                {swatches.map((color) => {
+                  const chosen = draft[key] === color;
+                  return (
+                    <Pressable
+                      key={color}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${key} ${color}`}
+                      accessibilityState={{ selected: chosen }}
+                      onPress={() => edit(key, color)}
+                      style={[
+                        styles.swatch,
+                        {
+                          backgroundColor: color,
+                          borderColor: chosen ? c.text : "rgba(15,23,42,0.12)",
+                          borderWidth: chosen ? 3 : 1,
+                        },
+                      ]}
+                    >
+                      {chosen ? (
+                        <Feather name="check" size={16} color="#0F172A" />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
               </View>
             </Card>
           ))}
-          <Card>
-            <Copy>Eyes</Copy>
-            <Chips
-              items={["bright", "sleepy"] as const}
-              selected={draft.eyes}
-              onSelect={(v) => edit("eyes", v)}
-            />
-            <Copy>Horns</Copy>
-            <Chips
-              items={["little", "curved"] as const}
-              selected={draft.horns}
-              onSelect={(v) => edit("horns", v)}
-            />
-            <Copy>Wings</Copy>
-            <Chips
-              items={["petal", "bat"] as const}
-              selected={draft.wings}
-              onSelect={(v) => edit("wings", v)}
-            />
-            <Copy>Tail</Copy>
-            <Chips
-              items={["heart", "leaf"] as const}
-              selected={draft.tail}
-              onSelect={(v) => edit("tail", v)}
-            />
-            <Copy>Belly</Copy>
-            <Chips
-              items={["plain", "stars"] as const}
-              selected={draft.belly}
-              onSelect={(v) => edit("belly", v)}
-            />
-            <Copy>The finishing touch</Copy>
-            <Chips
-              items={
-                [
-                  "scarf",
-                  "flower",
-                  "crown",
-                  "glasses",
-                  "bag",
-                  "stars",
-                  "none",
-                ] as const
-              }
-              selected={draft.accessory}
-              onSelect={(v) => edit("accessory", v)}
-            />
+
+          <Card style={{ gap: 14 }}>
+            <Row>
+              <IconCircle icon="sliders" size={34} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.sectionTitle, { color: c.text }]}>
+                  Traits & Accessories
+                </Text>
+                <Copy muted style={{ fontSize: 12 }}>
+                  Mix and match your companion&apos;s silhouette
+                </Copy>
+              </View>
+            </Row>
+
+            <View style={{ gap: 6 }}>
+              <Eyebrow>EYES</Eyebrow>
+              <Chips
+                items={["bright", "sleepy"] as const}
+                selected={draft.eyes}
+                onSelect={(v) => edit("eyes", v)}
+              />
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Eyebrow>HORNS</Eyebrow>
+              <Chips
+                items={["little", "curved"] as const}
+                selected={draft.horns}
+                onSelect={(v) => edit("horns", v)}
+              />
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Eyebrow>WINGS</Eyebrow>
+              <Chips
+                items={["petal", "bat"] as const}
+                selected={draft.wings}
+                onSelect={(v) => edit("wings", v)}
+              />
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Eyebrow>TAIL</Eyebrow>
+              <Chips
+                items={["heart", "leaf"] as const}
+                selected={draft.tail}
+                onSelect={(v) => edit("tail", v)}
+              />
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Eyebrow>BELLY PATTERN</Eyebrow>
+              <Chips
+                items={["plain", "stars"] as const}
+                selected={draft.belly}
+                onSelect={(v) => edit("belly", v)}
+              />
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Eyebrow>FINISHING ACCESSORY</Eyebrow>
+              <Chips
+                items={
+                  [
+                    "scarf",
+                    "flower",
+                    "crown",
+                    "glasses",
+                    "bag",
+                    "stars",
+                    "none",
+                  ] as const
+                }
+                selected={draft.accessory}
+                onSelect={(v) => edit("accessory", v)}
+              />
+            </View>
           </Card>
+
           <Button
+            accent
+            icon="check"
             title="Save my dragon"
             onPress={() => {
               if (!draft.name.trim()) {
@@ -170,21 +374,96 @@ export default function Dragons() {
                   dragon: { ...draft, name: draft.name.trim() },
                 },
               }));
-              notify("Your dragon is saved. Looking lovely.");
+              notify(
+                `${draft.name.trim()} is saved and visible on ${state.partner.name}'s phone too!`,
+              );
             }}
           />
-          <Button
-            secondary
-            title="Reset design to Clover"
-            onPress={() => setDraft({ ...defaultDragon })}
-          />
-          <Button
-            secondary
-            title="Undo unsaved changes"
-            onPress={() => setDraft({ ...state.profile.dragon })}
-          />
+          <Row style={{ gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                secondary
+                title="Reset to Clover"
+                onPress={() => setDraft({ ...defaultDragon })}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                secondary
+                title="Undo changes"
+                onPress={() => setDraft({ ...state.profile.dragon })}
+              />
+            </View>
+          </Row>
         </>
       )}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  segmentTrack: {
+    flexDirection: "row",
+    padding: 4,
+    borderRadius: 999,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segmentText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  stageTopRow: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 4,
+  },
+  colorPreviewPair: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  miniDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    borderWidth: 1,
+    borderColor: "rgba(15,23,42,0.15)",
+  },
+  traitSummary: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 11,
+    fontWeight: "700",
+    marginLeft: 2,
+  },
+  sectionTitle: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  swatchRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  swatch: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+});

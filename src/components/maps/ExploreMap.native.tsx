@@ -42,7 +42,15 @@ import {
 } from "../../domain/dateSpots";
 import { useNest } from "../../state/store";
 import { clearDateSpotCache } from "../../services/dateSpots";
-import { Button, Card, Copy, Screen, Title, useColors } from "../ui";
+import {
+  Button,
+  Card,
+  Copy,
+  Screen,
+  SimulationBar,
+  Title,
+  useColors,
+} from "../ui";
 import { MapNotice } from "./MapNotice";
 import { useMapboxSDK } from "./useMapboxSDK";
 import { useMapLocation } from "./useMapLocation";
@@ -491,6 +499,7 @@ function DiscoveryMap({
         pointerEvents="box-none"
         style={[styles.topOverlay, { top: topOffset }]}
       >
+        <SimulationBar compact />
         <View style={styles.topHeaderRow}>
           <GlassCircleButton
             label="Map privacy and location"

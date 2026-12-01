@@ -1,7 +1,27 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { AccessibilityInfo, AppState, Linking, Platform } from "react-native";
+import {
+  AccessibilityInfo,
+  AppState,
+  Linking,
+  Platform,
+  View,
+} from "react-native";
 import { File } from "expo-file-system";
-import { Button, Card, Copy, Eyebrow, Screen, Title } from "../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Chips,
+  Copy,
+  Eyebrow,
+  GradientCard,
+  HeaderBar,
+  IconCircle,
+  Row,
+  Screen,
+  Title,
+  useColors,
+} from "../components/ui";
 import { Dragon } from "../components/Dragon";
 import type { CaptureRequest } from "../components/three/capture";
 import { COMPANION_EXPRESSIONS } from "../components/three/companionExpressions";
@@ -18,11 +38,13 @@ import { useNest } from "../state/store";
 
 export default function FloatingCompanion() {
   const { state } = useNest();
+  const c = useColors();
   const [status, setStatus] = useState<FloatingStatus>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [capture, setCapture] = useState<CaptureRequest>();
   const [face, setFace] = useState(0);
+
   const refresh = useCallback(() => {
     void floatingStatus()
       .then(setStatus)
@@ -32,6 +54,7 @@ export default function FloatingCompanion() {
         ),
       );
   }, []);
+
   useEffect(() => {
     refresh();
     const listener = AppState.addEventListener("change", (v) => {
@@ -43,6 +66,7 @@ export default function FloatingCompanion() {
       clearInterval(timer);
     };
   }, [refresh]);
+
   useEffect(() => {
     if (!capture) return;
     const timer = setTimeout(() => {
@@ -106,78 +130,114 @@ export default function FloatingCompanion() {
 
   return (
     <Screen>
-      <Button
-        secondary
-        title="Back to settings"
-        onPress={() => closeEditor("/settings")}
+      <HeaderBar
+        title="Settings"
+        onBack={() => closeEditor("/settings")}
+        right={
+          <Badge
+            icon="layers"
+            label={status?.running ? "ACTIVE BUBBLE" : "ANDROID OVERLAY"}
+            color={status?.running ? c.emerald : c.accent}
+          />
+        }
       />
-      <Eyebrow>TAKE A LITTLE COZY WITH YOU</Eyebrow>
-      <Title>Your floating companion.</Title>
-      <Dragon
-        design={state.profile.dragon}
-        mood={state.profile.mood.mood}
-        size={260}
-        visibleOn="/floating"
-        capture={capture}
-        glossy
-        expression={COMPANION_EXPRESSIONS[face]}
-      />
-      <Button
-        secondary
-        title="Try another face"
-        disabled={busy}
-        onPress={() => setFace((v) => (v + 1) % COMPANION_EXPRESSIONS.length)}
-      />
-      <Copy muted>Expression: {COMPANION_EXPRESSIONS[face]}</Copy>
+
+      <GradientCard
+        colors={c.isDark ? ["#1C243D", "#2B1933"] : ["#EEF6FF", "#FFF0F5"]}
+        style={{ alignItems: "center", paddingVertical: 20, gap: 12 }}
+      >
+        <Eyebrow color={c.accent}>TAKE A LITTLE COZY WITH YOU</Eyebrow>
+        <Title>Your floating companion.</Title>
+        <Dragon
+          design={state.profile.dragon}
+          mood={state.profile.mood.mood}
+          size={235}
+          visibleOn="/floating"
+          capture={capture}
+          glossy
+          expression={COMPANION_EXPRESSIONS[face]}
+        />
+        <Chips
+          items={COMPANION_EXPRESSIONS}
+          selected={COMPANION_EXPRESSIONS[face]}
+          onSelect={(expr) =>
+            setFace(Math.max(0, COMPANION_EXPRESSIONS.indexOf(expr)))
+          }
+        />
+      </GradientCard>
+
       <Card>
-        <Copy>
-          Your little dragon can float over other Android apps. Drag to move it;
-          release to snap to the nearest side. While dragging, drop it on the
-          bottom × to remove it. Tap to see happy, winking and surprised faces.
-          Tap the companion notification to reopen couppair, or choose Stop
-          dragon there to stop it.
-        </Copy>
+        <Row>
+          <IconCircle icon="info" color={c.accent} bg={c.accentSoft} />
+          <View style={{ flex: 1 }}>
+            <Title small>How the bubble works</Title>
+            <Copy muted style={{ fontSize: 12 }}>
+              Snap-to-edge overlay · Zero screen reading
+            </Copy>
+          </View>
+        </Row>
         <Copy muted>
-          The bubble uses a snapshot rendered from your 3D design, with gentle
-          movement. It is not an interactive 3D scene outside the app. It does
-          not read your screen, messages, or location.
-        </Copy>
-        <Copy muted>
-          It stops when your phone locks or the screen turns off. It does not
-          restart itself.
+          Drag {state.profile.dragon.name} anywhere above other Android apps;
+          release to snap to the nearest edge, tap to cycle expressions, or drop
+          onto the bottom × target to dismiss.
         </Copy>
       </Card>
+
       {!status?.available ? (
         <Card>
           <Title small>Android development build required</Title>
-          <Copy>
-            {Platform.OS === "android"
-              ? "Expo Go does not include this custom overlay module. Install a newly built couppair Android app to use it."
-              : "Floating above other apps is available in the custom Android app. This device can preview the 3D dragon here."}
-          </Copy>
           <Copy muted>
-            Build instructions are in the project README. The overlay is
-            currently off.
+            {Platform.OS === "android"
+              ? "Expo Go does not include this custom overlay module. Use the custom Android build to launch the bubble."
+              : "Floating above other apps is an Android-exclusive feature. You can preview expressions above."}
           </Copy>
         </Card>
       ) : (
-        <Card>
+        <Card style={{ gap: 13 }}>
           <Title small>
             {status.running
-              ? "Your dragon is floating"
-              : "Floating companion is off"}
+              ? `${state.profile.dragon.name} is floating!`
+              : "Ready to launch"}
           </Title>
-          <Copy>
-            Display over other apps:{" "}
-            {status.overlayAllowed ? "allowed" : "not allowed"}
-          </Copy>
-          <Copy>
-            Stop notification:{" "}
-            {status.notificationsAllowed ? "allowed" : "not allowed"}
-          </Copy>
+
+          <Row>
+            <Copy>Display over other apps</Copy>
+            <Badge
+              label={status.overlayAllowed ? "Allowed" : "Required"}
+              color={status.overlayAllowed ? c.emerald : c.amber}
+              bg={
+                status.overlayAllowed
+                  ? c.isDark
+                    ? "#15372C"
+                    : "#DDFBEE"
+                  : c.isDark
+                    ? "#3B2E16"
+                    : "#FEF3C7"
+              }
+            />
+          </Row>
+
+          <Row>
+            <Copy>Companion stop notification</Copy>
+            <Badge
+              label={status.notificationsAllowed ? "Allowed" : "Required"}
+              color={status.notificationsAllowed ? c.emerald : c.amber}
+              bg={
+                status.notificationsAllowed
+                  ? c.isDark
+                    ? "#15372C"
+                    : "#DDFBEE"
+                  : c.isDark
+                    ? "#3B2E16"
+                    : "#FEF3C7"
+              }
+            />
+          </Row>
+
           {!status.overlayAllowed ? (
             <Button
               secondary
+              icon="unlock"
               title="Allow display over other apps"
               onPress={() => {
                 setError("");
@@ -185,10 +245,12 @@ export default function FloatingCompanion() {
               }}
             />
           ) : null}
+
           {!status.notificationsAllowed ? (
             <>
               <Button
                 secondary
+                icon="bell"
                 title="Allow companion notifications"
                 onPress={() => {
                   void allowFloatingNotifications()
@@ -213,7 +275,10 @@ export default function FloatingCompanion() {
               />
             </>
           ) : null}
+
           <Button
+            accent
+            icon="play"
             title={
               busy
                 ? "Preparing your dragon…"
@@ -228,6 +293,7 @@ export default function FloatingCompanion() {
           />
           <Button
             secondary
+            icon="square"
             title="Stop floating dragon"
             disabled={busy || !status.running}
             onPress={() => {
@@ -246,9 +312,10 @@ export default function FloatingCompanion() {
           />
         </Card>
       )}
+
       {error || status?.error ? (
         <Card>
-          <Copy>{error || status?.error}</Copy>
+          <Copy style={{ color: c.danger }}>{error || status?.error}</Copy>
           <Button secondary title="Refresh status" onPress={refresh} />
         </Card>
       ) : null}

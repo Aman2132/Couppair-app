@@ -3,17 +3,25 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   AppState,
+  Platform,
   Pressable,
   Text,
   View,
 } from "react-native";
 import { usePathname } from "expo-router";
+import { Feather } from "@expo/vector-icons";
 import type { DragonDesign, Mood } from "../domain/models";
 import { Dragon as FlatDragon } from "./DragonFallback";
 import { Canvas } from "./three/renderer";
 import { DragonModel } from "./three/DragonModel";
 import { CaptureDragon, type CaptureRequest } from "./three/capture";
 import type { CompanionExpression } from "./three/companionExpressions";
+
+const SANS_MEDIUM = Platform.select({
+  ios: "System",
+  android: "sans-serif-medium",
+  default: undefined,
+});
 
 class SceneBoundary extends Component<
   React.PropsWithChildren<{ fallback: React.ReactNode }>,
@@ -75,13 +83,13 @@ export function Dragon({
   const fallback = (
     <View style={{ alignItems: "center" }}>
       <FlatDragon design={design} size={size} mood={mood} reducedMotion />
-      <Text style={{ fontSize: 10, color: "#805543", textAlign: "center" }}>
+      <Text style={{ fontSize: 10, color: "#64748B", textAlign: "center" }}>
         3D unavailable - showing 2D fallback
       </Text>
     </View>
   );
   return (
-    <View style={{ width: size, height: size + (interactive ? 48 : 0) }}>
+    <View style={{ width: size, height: size + (interactive ? 52 : 0) }}>
       <View
         accessibilityRole="image"
         accessibilityLabel={`${design.name}, a 3D ${mood.toLowerCase()} dragon with ${design.accessory}`}
@@ -127,7 +135,7 @@ export function Dragon({
               >
                 <ActivityIndicator
                   accessibilityLabel="Loading 3D dragon"
-                  color="#47664F"
+                  color="#FF4D6D"
                 />
               </View>
             ) : null}
@@ -140,36 +148,55 @@ export function Dragon({
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
-            gap: 6,
-            paddingTop: 4,
+            gap: 8,
+            paddingTop: 6,
           }}
         >
-          {[
-            {
-              label: "Turn left",
-              action: () => setYaw((v) => v - Math.PI / 4),
-            },
-            { label: "Front", action: () => setYaw(0) },
-            {
-              label: "Turn right",
-              action: () => setYaw((v) => v + Math.PI / 4),
-            },
-          ].map(({ label, action }) => (
+          {(
+            [
+              {
+                label: "Turn left",
+                icon: "rotate-ccw",
+                action: () => setYaw((v) => v - Math.PI / 4),
+              },
+              {
+                label: "Front",
+                icon: "crosshair",
+                action: () => setYaw(0),
+              },
+              {
+                label: "Turn right",
+                icon: "rotate-cw",
+                action: () => setYaw((v) => v + Math.PI / 4),
+              },
+            ] as const
+          ).map(({ label, icon, action }) => (
             <Pressable
               key={label}
               accessibilityRole="button"
               accessibilityLabel={`${label} - 3D dragon`}
               onPress={action}
               style={({ pressed }) => ({
-                minHeight: 44,
-                paddingHorizontal: 12,
+                minHeight: 40,
+                paddingHorizontal: 13,
+                flexDirection: "row",
+                alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: pressed ? "#BCCDAF" : "#F8F6EF",
-                borderRadius: 13,
+                gap: 5,
+                backgroundColor: pressed
+                  ? "rgba(15, 23, 42, 0.9)"
+                  : "rgba(15, 23, 42, 0.78)",
+                borderRadius: 999,
               })}
             >
+              <Feather name={icon} size={12} color="#FFFFFF" />
               <Text
-                style={{ fontSize: 11, fontWeight: "600", color: "#293F35" }}
+                style={{
+                  fontFamily: SANS_MEDIUM,
+                  fontSize: 11.5,
+                  fontWeight: "700",
+                  color: "#FFFFFF",
+                }}
               >
                 {label}
               </Text>

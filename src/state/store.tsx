@@ -5,13 +5,25 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { AppState, initialState } from "../domain/models";
+import {
+  AppState,
+  PersonaRole,
+  initialState,
+  normalizeSimulationState,
+  uid,
+} from "../domain/models";
 import { localRepository } from "../services/storage";
 import { stopFloatingDragon } from "../services/floatingDragon";
+import { notificationsAllowed } from "../domain/privacy";
+
 type Update = (fn: (previous: AppState) => AppState) => void;
+
 const Context = createContext<{
   state: AppState;
   update: Update;
+  switchDevice: (target?: PersonaRole) => void;
+  sendMoment: (label: string) => void;
+  markMomentsSeen: () => void;
   ready: boolean;
   error: string;
   retry: () => void;
@@ -19,20 +31,24 @@ const Context = createContext<{
   toast: string;
   notify: (message: string) => void;
 } | null>(null);
+
 export function NestProvider({ children }: React.PropsWithChildren) {
-  const [state, setState] = useState(initialState);
+  const [state, setState] = useState<AppState>(() =>
+    normalizeSimulationState(initialState()),
+  );
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [attempt, setAttempt] = useState(0);
   const writes = useRef(Promise.resolve());
+
   useEffect(() => {
     let live = true;
     localRepository
       .load()
       .then((saved) => {
         if (live) {
-          if (saved) setState(saved);
+          if (saved) setState(normalizeSimulationState(saved));
           setReady(true);
         }
       })
@@ -46,6 +62,7 @@ export function NestProvider({ children }: React.PropsWithChildren) {
       live = false;
     };
   }, [attempt]);
+
   useEffect(() => {
     if (!ready) return;
     writes.current = writes.current
@@ -57,24 +74,118 @@ export function NestProvider({ children }: React.PropsWithChildren) {
         ),
       );
   }, [state, ready]);
+
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 4200);
+    const timer = setTimeout(() => setToast(""), 3800);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  const switchDevice = (target?: PersonaRole) => {
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      const current = normalized.simulation!.activeDevice;
+      const nextRole: PersonaRole =
+        target ?? (current === "girl" ? "boy" : "girl");
+      if (nextRole === current) return normalized;
+
+      const defaultNextName = nextRole === "girl" ? "Maya" : "Leo";
+      const nextProfile = {
+        ...normalized.partner,
+        role: nextRole,
+        name: normalized.partner.name || defaultNextName,
+      };
+      const nextPartner = {
+        ...normalized.profile,
+        role: current,
+        name:
+          normalized.profile.name || (current === "girl" ? "Maya" : "Leo"),
+      };
+      const nextPairing = {
+        ...normalized.pairing,
+        selfAccepted: normalized.pairing.partnerAccepted,
+        partnerAccepted: normalized.pairing.selfAccepted,
+      };
+
+      const label = nextRole === "girl" ? "Girl's Device" : "Boy's Device";
+      setToast(`Switched to ${nextProfile.name} (${label})`);
+
+      return {
+        ...normalized,
+        profile: nextProfile,
+        partner: nextPartner,
+        pairing: nextPairing,
+        simulation: {
+          ...normalized.simulation!,
+          activeDevice: nextRole,
+        },
+      };
+    });
+  };
+
+  const sendMoment = (label: string) => {
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      const from = normalized.simulation!.activeDevice;
+      const fromName =
+        normalized.profile.name || (from === "girl" ? "Maya" : "Leo");
+      const moment = {
+        id: uid(),
+        from,
+        fromName,
+        dragonName: normalized.profile.dragon.name,
+        label,
+        sentAt: new Date().toISOString(),
+        seen: false,
+      };
+      if (notificationsAllowed(normalized.preferences.notifications)) {
+        setToast(
+          `${normalized.profile.dragon.name} delivered "${label}" to ${normalized.partner.name}'s phone! Switch devices to see it.`,
+        );
+      }
+      return {
+        ...normalized,
+        simulation: {
+          ...normalized.simulation!,
+          moments: [moment, ...normalized.simulation!.moments].slice(0, 12),
+        },
+      };
+    });
+  };
+
+  const markMomentsSeen = () => {
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      const active = normalized.simulation!.activeDevice;
+      return {
+        ...normalized,
+        simulation: {
+          ...normalized.simulation!,
+          moments: normalized.simulation!.moments.map((m) =>
+            m.from !== active ? { ...m, seen: true } : m,
+          ),
+        },
+      };
+    });
+  };
+
   const reset = async () => {
     await stopFloatingDragon();
     await writes.current;
     await localRepository.clear();
-    setState(initialState());
+    setState(normalizeSimulationState(initialState()));
     setError("");
     setReady(true);
   };
+
   return (
     <Context.Provider
       value={{
         state,
         update: setState,
+        switchDevice,
+        sendMoment,
+        markMomentsSeen,
         ready,
         error,
         retry: () => {
@@ -93,6 +204,7 @@ export function NestProvider({ children }: React.PropsWithChildren) {
     </Context.Provider>
   );
 }
+
 export function useNest() {
   const value = useContext(Context);
   if (!value) throw new Error("NestProvider is missing");
