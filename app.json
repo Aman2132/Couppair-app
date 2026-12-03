@@ -15,6 +15,7 @@
     "orientation": "portrait",
     "android": {
       "package": "com.couppair.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/couppair-dragon-adaptive.png",
         "backgroundColor": "#FFF6E6",
@@ -47,6 +48,7 @@
       "expo-sharing",
       "expo-font",
       "expo-asset",
+      "./scripts/withAndroidBuilds.cjs",
       "./plugins/withWindowsNativeBuild.js",
       "expo-dev-client"
     ]

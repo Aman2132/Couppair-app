@@ -19,6 +19,7 @@ import {
 import { useNest } from "../../state/store";
 import { exportData, deleteLocalPhoto } from "../../services/platform";
 import { stopFloatingDragon } from "../../services/floatingDragon";
+import { appVersion } from "../../services/appInfo";
 import { validDate } from "../../domain/dates";
 import type { AppMode } from "../../domain/models";
 
@@ -599,8 +600,8 @@ function SettingsContent() {
 
       <Copy muted style={{ textAlign: "center", fontSize: 12 }}>
         {isProduction
-          ? "couppair · crafted for two\nVersion 1.0"
-          : "couppair · crafted for two\nVersion 1.0 · Test Mode"}
+          ? `couppair · crafted for two\nVersion ${appVersion()}`
+          : `couppair · crafted for two\nVersion ${appVersion()} · Test Mode`}
       </Copy>
     </Screen>
   );
