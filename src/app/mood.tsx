@@ -53,9 +53,7 @@ function MoodEditor() {
 
       <GradientCard
         colors={
-          c.isDark
-            ? ["#241932", "#13243B"]
-            : [currentMeta.soft, "#FFFFFF"]
+          c.isDark ? ["#241932", "#13243B"] : [currentMeta.soft, "#FFFFFF"]
         }
         style={{ alignItems: "center", paddingVertical: 18, gap: 8 }}
       >
@@ -117,7 +115,9 @@ function MoodEditor() {
                 ]}
               >
                 <Text style={{ fontSize: 18 }}>{meta.emoji}</Text>
-                <Text style={[styles.moodLabel, { color: c.text }]}>{mood}</Text>
+                <Text style={[styles.moodLabel, { color: c.text }]}>
+                  {mood}
+                </Text>
               </Pressable>
             );
           })}

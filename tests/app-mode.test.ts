@@ -50,4 +50,3 @@ test("normalizeSimulationState safely migrates legacy state missing mode and acc
   assert.equal(normalized.simulation?.enabled, true);
   assert.equal(normalized.simulation?.activeDevice, "girl");
 });
-

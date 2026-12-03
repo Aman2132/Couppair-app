@@ -17,19 +17,51 @@ import {
   Title,
   useColors,
 } from "../components/ui";
-import { Place, PlaceStatus, uid } from "../domain/models";
+import { Place, PlaceCategory, PlaceStatus, uid } from "../domain/models";
 import { useNest } from "../state/store";
 import { validDate } from "../domain/dates";
 
+const VALID_CATEGORIES = new Set<PlaceCategory>([
+  "cafe",
+  "food",
+  "outdoors",
+  "sights",
+  "movies",
+]);
+
 export default function PlaceEditor() {
-  const { id, suggestedTitle, suggestedNote } = useLocalSearchParams<{
+  const {
+    id,
+    suggestedTitle,
+    suggestedNote,
+    suggestedLat,
+    suggestedLng,
+    suggestedCategory,
+  } = useLocalSearchParams<{
     id?: string;
     suggestedTitle?: string;
     suggestedNote?: string;
+    suggestedLat?: string;
+    suggestedLng?: string;
+    suggestedCategory?: string;
   }>();
   const { state, isProduction, update, notify } = useNest();
   const c = useColors();
   const existing = state.places.find((p) => p.id === id);
+  const parsedLat =
+    typeof suggestedLat === "string" ? Number(suggestedLat) : NaN;
+  const parsedLng =
+    typeof suggestedLng === "string" ? Number(suggestedLng) : NaN;
+  const latitude =
+    existing?.latitude ?? (Number.isFinite(parsedLat) ? parsedLat : undefined);
+  const longitude =
+    existing?.longitude ?? (Number.isFinite(parsedLng) ? parsedLng : undefined);
+  const category =
+    existing?.category ??
+    (typeof suggestedCategory === "string" &&
+    VALID_CATEGORIES.has(suggestedCategory as PlaceCategory)
+      ? (suggestedCategory as PlaceCategory)
+      : undefined);
   const [title, setTitle] = useState(
     existing?.title ||
       (typeof suggestedTitle === "string" ? suggestedTitle.slice(0, 90) : ""),
@@ -61,7 +93,10 @@ export default function PlaceEditor() {
       note,
       date,
       status: memory ? "visited" : status,
-      addedBy: existing?.addedBy ?? (state.simulation?.activeDevice ?? "girl"),
+      latitude,
+      longitude,
+      category,
+      addedBy: existing?.addedBy ?? state.simulation?.activeDevice ?? "girl",
     };
     update((s) => ({
       ...s,
@@ -79,12 +114,16 @@ export default function PlaceEditor() {
       <HeaderBar
         title="Saved places"
         onBack={() => closeEditor("/map")}
-        right={<Badge icon="map-pin" label={existing ? "EDIT SPOT" : "NEW IDEA"} />}
+        right={
+          <Badge icon="map-pin" label={existing ? "EDIT SPOT" : "NEW IDEA"} />
+        }
       />
 
       <Row>
         <View style={{ flex: 1, gap: 3 }}>
-          <Title>{existing ? "A plan to keep." : "A little idea for us."}</Title>
+          <Title>
+            {existing ? "A plan to keep." : "A little idea for us."}
+          </Title>
           <Copy muted>
             {isProduction
               ? "Save date spots and plans for your next adventure together."
@@ -116,6 +155,14 @@ export default function PlaceEditor() {
           placeholder="2026-12-05 17:30"
           maxLength={16}
         />
+        {latitude !== undefined && longitude !== undefined ? (
+          <Badge
+            icon="map-pin"
+            label={`3D MAP PIN SAVED (${latitude.toFixed(3)}, ${longitude.toFixed(3)})`}
+            color={c.emerald}
+            bg={c.isDark ? "#15372C" : "#DDFBEE"}
+          />
+        ) : null}
       </Card>
 
       <Card style={{ gap: 10 }}>

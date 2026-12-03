@@ -16,6 +16,8 @@ interface FloatingModule {
     name: string,
     reducedMotion: boolean,
   ): Promise<void>;
+  sendReactionAsync?(message: string, expression: string): Promise<void>;
+  updateWidgetAsync?(payload: Record<string, string | number>): Promise<void>;
   stopAsync(): Promise<void>;
 }
 // Optional lookup keeps Expo Go, web and iOS fully usable without this module.
@@ -73,4 +75,34 @@ export async function startFloatingDragon(
 }
 export async function stopFloatingDragon() {
   await native?.stopAsync();
+}
+export async function sendFloatingReaction(
+  message: string,
+  expression: "happy" | "wink" | "surprised" = "happy",
+): Promise<boolean> {
+  if (!native?.sendReactionAsync) return false;
+  try {
+    await native.sendReactionAsync(message.slice(0, 64), expression);
+    return true;
+  } catch {
+    return false;
+  }
+}
+export async function syncCoupleWidget(payload: {
+  myName: string;
+  partnerName: string;
+  myDragon: string;
+  partnerDragon: string;
+  myMood: string;
+  partnerMood: string;
+  daysTogether: number;
+  stageLabel: string;
+  latestNote: string;
+}): Promise<void> {
+  if (!native?.updateWidgetAsync) return;
+  try {
+    await native.updateWidgetAsync(payload);
+  } catch {
+    /* Optional widget refresh; never block JS state updates. */
+  }
 }

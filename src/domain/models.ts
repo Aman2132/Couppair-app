@@ -93,6 +93,9 @@ export const SUPPORT = [
   "Give me a little space",
   "Plan something together",
 ];
+export type NestThemeId =
+  "cozy" | "starlight" | "sakura" | "campfire" | "botanical";
+
 export interface DragonDesign {
   name: string;
   body: string;
@@ -109,6 +112,9 @@ export interface DragonDesign {
     | "glasses"
     | "bag"
     | "stars"
+    | "beanie"
+    | "headphones"
+    | "shades"
     | "none";
 }
 export interface MoodEntry {
@@ -131,12 +137,16 @@ export interface Pairing {
   partnerAccepted: boolean;
 }
 export type PlaceStatus = "idea" | "planned" | "visited" | "favorite";
+export type PlaceCategory = "cafe" | "food" | "outdoors" | "sights" | "movies";
 export interface Place {
   id: string;
   title: string;
   note: string;
   date: string;
   status: PlaceStatus;
+  latitude?: number;
+  longitude?: number;
+  category?: PlaceCategory;
   addedBy?: PersonaRole;
   sample?: boolean;
 }
@@ -148,8 +158,64 @@ export interface Memory {
   note: string;
   sticker: string;
   photo?: string;
+  unlockDate?: string;
+  latitude?: number;
+  longitude?: number;
   addedBy?: PersonaRole;
   sample?: boolean;
+}
+export interface CareLogEntry {
+  id: string;
+  by: PersonaRole;
+  byName: string;
+  action: "feed" | "pet" | "spark" | "date" | "doodle";
+  at: string;
+}
+export interface PetCareState {
+  xp: number;
+  streak: number;
+  lastCareDate: string;
+  lastFedBy?: PersonaRole;
+  careLog: CareLogEntry[];
+}
+export interface DailyPromptAnswer {
+  text: string;
+  answeredAt: string;
+}
+export interface DailyPromptState {
+  date: string;
+  promptOffset: number;
+  answers: Partial<Record<PersonaRole, DailyPromptAnswer>>;
+  savedToMemory?: boolean;
+}
+export interface DoodleStroke {
+  color: string;
+  width: number;
+  points: [number, number][];
+}
+export interface DoodleNote {
+  strokes: DoodleStroke[];
+  caption: string;
+  by: PersonaRole;
+  byName: string;
+  updatedAt: string;
+}
+export interface ScratchDateCard {
+  id: string;
+  title: string;
+  hint: string;
+  when: string;
+  from: PersonaRole;
+  fromName: string;
+  revealed: boolean;
+  createdAt: string;
+}
+export interface PartnerMapPreview {
+  enabled: boolean;
+  latitude: number;
+  longitude: number;
+  expiresAt: number | null;
+  label: string;
 }
 export interface SharedMoment {
   id: string;
@@ -181,6 +247,13 @@ export interface AppState {
   pairing: Pairing;
   places: Place[];
   memories: Memory[];
+  anniversaryDate?: string;
+  nestTheme?: NestThemeId;
+  petCare?: PetCareState;
+  dailyPrompt?: DailyPromptState;
+  doodle?: DoodleNote;
+  scratchCard?: ScratchDateCard;
+  partnerMapPreview?: PartnerMapPreview;
   simulation?: SimulationState;
   preferences: {
     mapLocationConsent?: boolean;
@@ -217,6 +290,8 @@ export const defaultPartnerDragon: DragonDesign = {
   accessory: "flower",
 };
 export function initialState(): AppState {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   return {
     version: 1,
     mode: "test",
@@ -226,15 +301,58 @@ export function initialState(): AppState {
       provider: "guest",
     },
     onboarded: false,
+    anniversaryDate: "2026-06-14",
+    nestTheme: "cozy",
+    petCare: {
+      xp: 45,
+      streak: 3,
+      lastCareDate: today,
+      lastFedBy: "boy",
+      careLog: [
+        {
+          id: "care-1",
+          by: "boy",
+          byName: "Leo",
+          action: "feed",
+          at: now.toISOString(),
+        },
+      ],
+    },
+    dailyPrompt: {
+      date: today,
+      promptOffset: 0,
+      answers: {
+        boy: {
+          text: "A rainy afternoon bookstore trip followed by warm ramen together.",
+          answeredAt: now.toISOString(),
+        },
+      },
+      savedToMemory: false,
+    },
+    scratchCard: {
+      id: "scratch-starter",
+      title: "Sunset Rooftop Cocoa",
+      hint: "Bring a warm hoodie ✨",
+      when: "This Friday · 18:30",
+      from: "boy",
+      fromName: "Leo",
+      revealed: false,
+      createdAt: now.toISOString(),
+    },
     profile: {
       name: "",
       role: "girl",
-      dragon: { ...defaultPartnerDragon, name: "Clover", body: "#8FB996", accessory: "scarf" },
+      dragon: {
+        ...defaultPartnerDragon,
+        name: "Clover",
+        body: "#8FB996",
+        accessory: "scarf",
+      },
       mood: {
         mood: "Calm",
         note: "",
         support: "",
-        updatedAt: new Date().toISOString(),
+        updatedAt: now.toISOString(),
       },
     },
     partner: {
@@ -252,7 +370,7 @@ export function initialState(): AppState {
         mood: "Happy",
         note: "Saved us a window table and iced lattes for later.",
         support: "Plan something together",
-        updatedAt: new Date().toISOString(),
+        updatedAt: now.toISOString(),
       },
     },
     pairing: {
@@ -273,6 +391,9 @@ export function initialState(): AppState {
         note: "Two iced matchas, warm pastries, nowhere to rush.",
         date: "",
         status: "idea",
+        latitude: 27.71417,
+        longitude: 85.31472,
+        category: "cafe",
         addedBy: "girl",
         sample: true,
       },
@@ -282,6 +403,9 @@ export function initialState(): AppState {
         note: "Bring a picnic blanket and something sweet.",
         date: "2026-12-06 17:00",
         status: "planned",
+        latitude: 27.6734,
+        longitude: 85.325,
+        category: "outdoors",
         addedBy: "boy",
         sample: true,
       },
@@ -291,6 +415,9 @@ export function initialState(): AppState {
         note: "Hot cocoa in a thermos and our favorite playlist.",
         date: "",
         status: "favorite",
+        latitude: 27.67318,
+        longitude: 85.31093,
+        category: "sights",
         addedBy: "girl",
         sample: true,
       },
@@ -323,6 +450,28 @@ export function initialState(): AppState {
 export function normalizeSimulationState(state: AppState): AppState {
   const activeDevice: PersonaRole = state.simulation?.activeDevice ?? "girl";
   const otherDevice: PersonaRole = activeDevice === "girl" ? "boy" : "girl";
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const defaultPetCare: PetCareState = {
+    xp: 45,
+    streak: 3,
+    lastCareDate: today,
+    careLog: [],
+  };
+  const dailyPrompt: DailyPromptState =
+    state.dailyPrompt && state.dailyPrompt.date === today
+      ? state.dailyPrompt
+      : {
+          date: today,
+          promptOffset: 0,
+          answers: {
+            [otherDevice]: {
+              text: "A rainy afternoon bookstore trip followed by warm ramen together.",
+              answeredAt: now.toISOString(),
+            },
+          },
+          savedToMemory: false,
+        };
   return {
     ...state,
     mode: state.mode ?? "test",
@@ -331,6 +480,20 @@ export function normalizeSimulationState(state: AppState): AppState {
       email: "",
       provider: "guest",
     },
+    anniversaryDate: state.anniversaryDate ?? "2026-06-14",
+    nestTheme: state.nestTheme ?? "cozy",
+    petCare: state.petCare
+      ? {
+          xp: state.petCare.xp ?? 45,
+          streak: state.petCare.streak ?? 1,
+          lastCareDate: state.petCare.lastCareDate ?? today,
+          lastFedBy: state.petCare.lastFedBy,
+          careLog: Array.isArray(state.petCare.careLog)
+            ? state.petCare.careLog
+            : [],
+        }
+      : defaultPetCare,
+    dailyPrompt,
     profile: {
       ...state.profile,
       role: state.profile.role ?? activeDevice,

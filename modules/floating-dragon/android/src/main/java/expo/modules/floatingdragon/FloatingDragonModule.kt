@@ -90,6 +90,34 @@ class FloatingDragonModule : Module() {
       startCompanion(uris, name, reducedMotion)
     }
 
+    AsyncFunction("sendReactionAsync") { message: String, expression: String ->
+      if (Build.VERSION.SDK_INT < 26 || !FloatingDragonService.running) return@AsyncFunction null
+      val ctx = context()
+      ctx.startService(Intent(ctx, FloatingDragonService::class.java).apply {
+        action = FloatingDragonService.ACTION_REACT
+        putExtra("message", message.take(64))
+        putExtra("expression", expression)
+      })
+    }
+
+    AsyncFunction("updateWidgetAsync") { payload: Map<String, Any?> ->
+      val ctx = context()
+      val prefs = ctx.getSharedPreferences(CoupleWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+      prefs.edit().apply {
+        putString("myName", (payload["myName"] as? String)?.take(24) ?: "You")
+        putString("partnerName", (payload["partnerName"] as? String)?.take(24) ?: "Partner")
+        putString("myDragon", (payload["myDragon"] as? String)?.take(24) ?: "Clover")
+        putString("partnerDragon", (payload["partnerDragon"] as? String)?.take(24) ?: "Atlas")
+        putString("myMood", (payload["myMood"] as? String)?.take(32) ?: "🌿 Calm")
+        putString("partnerMood", (payload["partnerMood"] as? String)?.take(32) ?: "☀️ Happy")
+        val days = (payload["daysTogether"] as? Number)?.toInt() ?: 0
+        putInt("daysTogether", maxOf(0, days))
+        putString("stageLabel", (payload["stageLabel"] as? String)?.take(32) ?: "🥚 Hatchling")
+        putString("latestNote", (payload["latestNote"] as? String)?.take(80) ?: "Cozy together")
+      }.apply()
+      CoupleWidgetProvider.refreshAll(ctx)
+    }
+
     AsyncFunction("stopAsync").SuspendBody { ->
       if (Build.VERSION.SDK_INT < 26) return@SuspendBody null
       val ctx = context()

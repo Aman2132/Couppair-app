@@ -20,6 +20,8 @@ import {
 } from "../../components/ui";
 import { Dragon } from "../../components/Dragon";
 import { useNest } from "../../state/store";
+import { localDate } from "../../domain/dates";
+import { daysUntilUnlock, isTimeCapsuleLocked } from "../../domain/couples";
 
 const STICKER_EMOJI: Record<string, string> = {
   "Little love": "💗",
@@ -37,13 +39,22 @@ export default function Memories() {
   const sorted = useMemo(
     () =>
       [...state.memories]
-        .filter((m) => stickerFilter === "All" || m.sticker === stickerFilter)
+        .filter((m) =>
+          stickerFilter === "All"
+            ? true
+            : stickerFilter === "Time Capsule"
+              ? Boolean(m.unlockDate)
+              : m.sticker === stickerFilter,
+        )
         .sort((a, b) => b.date.localeCompare(a.date)),
     [state.memories, stickerFilter],
   );
 
+  const today = localDate();
   const photosCount = state.memories.filter((m) => Boolean(m.photo)).length;
-  const placesLinked = state.memories.filter((m) => Boolean(m.placeId)).length;
+  const capsulesCount = state.memories.filter((m) =>
+    Boolean(m.unlockDate),
+  ).length;
 
   return (
     <Screen>
@@ -64,9 +75,21 @@ export default function Memories() {
       {/* Stats Summary Strip */}
       <View style={styles.statsRow}>
         {[
-          { label: "Moments", value: String(state.memories.length), icon: "heart" as const },
-          { label: "Photos", value: String(photosCount), icon: "camera" as const },
-          { label: "Places", value: String(placesLinked), icon: "map-pin" as const },
+          {
+            label: "Moments",
+            value: String(state.memories.length),
+            icon: "heart" as const,
+          },
+          {
+            label: "Photos",
+            value: String(photosCount),
+            icon: "camera" as const,
+          },
+          {
+            label: "Capsules",
+            value: String(capsulesCount),
+            icon: "lock" as const,
+          },
         ].map((stat) => (
           <View
             key={stat.label}
@@ -99,6 +122,7 @@ export default function Memories() {
           "Warm hug",
           "Tiny adventure",
           "Pure magic",
+          "Time Capsule",
         ]}
         selected={stickerFilter}
         onSelect={setStickerFilter}
@@ -111,6 +135,10 @@ export default function Memories() {
         />
       ) : (
         sorted.map((m) => {
+          const locked = isTimeCapsuleLocked(m.unlockDate, today);
+          const unlockIn = m.unlockDate
+            ? daysUntilUnlock(m.unlockDate, today)
+            : 0;
           const linkedPlace = m.placeId
             ? state.places.find((p) => p.id === m.placeId)
             : undefined;
@@ -124,7 +152,28 @@ export default function Memories() {
           return (
             <Card key={m.id} style={{ padding: 14, gap: 12 }}>
               <View style={styles.mediaFrame}>
-                {m.photo ? (
+                {locked ? (
+                  <GradientCard
+                    colors={
+                      c.isDark ? ["#2E1A3B", "#14223B"] : ["#FDF2F8", "#EFF6FF"]
+                    }
+                    style={styles.lockedBanner}
+                  >
+                    <IconCircle
+                      icon="lock"
+                      size={44}
+                      color={c.violet}
+                      bg={c.isDark ? "rgba(167,139,250,0.2)" : "#EDE9FE"}
+                    />
+                    <Text style={[styles.lockedHeadline, { color: c.text }]}>
+                      Sealed Time Capsule
+                    </Text>
+                    <Copy muted style={{ textAlign: "center", fontSize: 12.5 }}>
+                      Unlocks in {unlockIn} {unlockIn === 1 ? "day" : "days"} (
+                      {m.unlockDate})
+                    </Copy>
+                  </GradientCard>
+                ) : m.photo ? (
                   <Image
                     source={{ uri: m.photo }}
                     accessibilityLabel={`Photo for ${m.title}`}
@@ -133,9 +182,7 @@ export default function Memories() {
                 ) : (
                   <GradientCard
                     colors={
-                      c.isDark
-                        ? ["#2A1B2E", "#16243B"]
-                        : ["#FFF0F3", "#EAF4FF"]
+                      c.isDark ? ["#2A1B2E", "#16243B"] : ["#FFF0F3", "#EAF4FF"]
                     }
                     style={styles.dragonBanner}
                   >
@@ -158,22 +205,34 @@ export default function Memories() {
                   ]}
                 >
                   <Text style={{ fontSize: 12 }}>
-                    {STICKER_EMOJI[m.sticker] || "💗"}
+                    {locked ? "🔒" : STICKER_EMOJI[m.sticker] || "💗"}
                   </Text>
                   <Text style={[styles.stickerText, { color: c.text }]}>
-                    {m.sticker}
+                    {locked ? "Time Capsule" : m.sticker}
                   </Text>
                 </View>
               </View>
 
               <View style={{ paddingHorizontal: 4, gap: 8 }}>
                 <Row>
-                  <Badge
-                    icon="calendar"
-                    label={m.date}
-                    color={c.accent}
-                    bg={c.accentSoft}
-                  />
+                  <View
+                    style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}
+                  >
+                    <Badge
+                      icon="calendar"
+                      label={m.date}
+                      color={c.accent}
+                      bg={c.accentSoft}
+                    />
+                    {m.unlockDate && !locked ? (
+                      <Badge
+                        icon="unlock"
+                        label="CAPSULE UNLOCKED"
+                        color={c.emerald}
+                        bg={c.isDark ? "#15372C" : "#DDFBEE"}
+                      />
+                    ) : null}
+                  </View>
                   {authorName ? (
                     <Text style={[styles.authorTag, { color: c.muted }]}>
                       Kept by {authorName}
@@ -199,7 +258,14 @@ export default function Memories() {
                   </View>
                 ) : null}
 
-                {m.note ? <Copy>{m.note}</Copy> : null}
+                {locked ? (
+                  <Copy muted>
+                    This memory&apos;s note and photo are safely sealed until{" "}
+                    {m.unlockDate}.
+                  </Copy>
+                ) : m.note ? (
+                  <Copy>{m.note}</Copy>
+                ) : null}
 
                 <Button
                   secondary
@@ -256,6 +322,20 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     paddingVertical: 10,
     borderWidth: 0,
+  },
+  lockedBanner: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
+    paddingVertical: 28,
+    paddingHorizontal: 16,
+    borderWidth: 0,
+    gap: 8,
+  },
+  lockedHeadline: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 16,
+    fontWeight: "800",
   },
   floatingSticker: {
     position: "absolute",

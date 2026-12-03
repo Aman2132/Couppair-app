@@ -49,6 +49,7 @@ class FloatingDragonService : Service() {
     private const val CHANNEL = "floating-dragon"
     private const val NOTIFICATION = 7421
     private const val STOP = "com.couppair.STOP_FLOATING_DRAGON"
+    const val ACTION_REACT = "com.couppair.REACT_FLOATING_DRAGON"
     @Volatile var running = false
     @Volatile var lastError: String? = null
     @Volatile var completedRequestId: Long = 0
@@ -57,6 +58,11 @@ class FloatingDragonService : Service() {
   private val handler = Handler(Looper.getMainLooper())
   private lateinit var manager: WindowManager
   private var bubble: View? = null
+  private var bubbleImage: ImageView? = null
+  private var bubbleHeart: TextView? = null
+  private var activeName: String = "Your dragon"
+  private var speechBubble: TextView? = null
+  private var speechDismiss: Runnable? = null
   private var layout: WindowManager.LayoutParams? = null
   private var bob: ObjectAnimator? = null
   private var reaction: AnimatorSet? = null
@@ -96,6 +102,14 @@ class FloatingDragonService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == STOP || intent == null) {
       stopSelf()
+      return START_NOT_STICKY
+    }
+    if (intent.action == ACTION_REACT) {
+      if (running && bubble != null && bubbleImage != null && bubbleHeart != null) {
+        val message = intent.getStringExtra("message")?.trim()?.take(64).orEmpty()
+        val expression = intent.getStringExtra("expression") ?: "happy"
+        triggerExternalReaction(message, expression)
+      }
       return START_NOT_STICKY
     }
     try {
@@ -154,6 +168,7 @@ class FloatingDragonService : Service() {
   private fun showBubble(name: String, reducedMotion: Boolean, frameCount: Int) {
     removeBubble()
     reduceMotion = reducedMotion
+    activeName = name
     check(frameCount == 1 || frameCount == 4) { "Invalid number of dragon expressions." }
     IMAGE_NAMES.take(frameCount).forEach { frames.add(loadFrame(File(cacheDir, it))) }
     expressionIndex = 0
@@ -187,6 +202,8 @@ class FloatingDragonService : Service() {
         }
       }
     }
+    bubbleImage = image
+    bubbleHeart = heart
     root.addView(image, FrameLayout.LayoutParams(dp(74), dp(74), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
       bottomMargin = dp(2)
     })
@@ -213,6 +230,7 @@ class FloatingDragonService : Service() {
         MotionEvent.ACTION_DOWN -> {
           edgeSnap?.cancel(); edgeSnap = null
           hideRemoveTarget()
+          hideSpeechBubble()
           gestureActive = true
           startX = params.x; startY = params.y; downX = event.rawX; downY = event.rawY; moved = false
           true
@@ -281,13 +299,75 @@ class FloatingDragonService : Service() {
     }.also { handler.postDelayed(it, delay) }
   }
 
-  private fun playCuteReaction(image: ImageView, heart: TextView, root: View, name: String, reducedMotion: Boolean) {
+  private fun triggerExternalReaction(message: String, expression: String) {
+    val root = bubble ?: return
+    val image = bubbleImage ?: return
+    val heart = bubbleHeart ?: return
+    val targetIndex = when (expression) {
+      "wink" -> 2
+      "surprised" -> 3
+      else -> 1
+    }
+    playCuteReaction(image, heart, root, activeName, reduceMotion, targetIndex)
+    if (message.isNotEmpty()) showSpeechBubble(message)
+  }
+
+  private fun showSpeechBubble(message: String) {
+    hideSpeechBubble()
+    val p = layout ?: return
+    val (screenW, _) = availableSize()
+    val pill = TextView(this).apply {
+      text = message
+      textSize = 12f
+      setTextColor(Color.rgb(15, 23, 42))
+      setPadding(dp(12), dp(7), dp(12), dp(7))
+      maxWidth = dp(200)
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(18).toFloat()
+        setColor(Color.argb(245, 255, 255, 255))
+        setStroke(dp(1), Color.argb(40, 255, 77, 109))
+      }
+      elevation = dp(4).toFloat()
+    }
+    val params = WindowManager.LayoutParams(
+      WindowManager.LayoutParams.WRAP_CONTENT,
+      WindowManager.LayoutParams.WRAP_CONTENT,
+      WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+      PixelFormat.TRANSLUCENT
+    ).apply {
+      gravity = Gravity.TOP or Gravity.LEFT
+      x = if (dockRight) maxOf(dp(8), screenW - dp(210) - p.width) else p.x + p.width + dp(4)
+      y = maxOf(dp(8), p.y + dp(12))
+      title = "couppair floating speech"
+    }
+    try {
+      manager.addView(pill, params)
+      speechBubble = pill
+      speechDismiss = Runnable { hideSpeechBubble() }.also {
+        handler.postDelayed(it, 3500)
+      }
+    } catch (_: Exception) {
+      speechBubble = null
+    }
+  }
+
+  private fun hideSpeechBubble() {
+    speechDismiss?.let { handler.removeCallbacks(it) }
+    speechDismiss = null
+    speechBubble?.let { try { manager.removeView(it) } catch (_: IllegalArgumentException) { } }
+    speechBubble = null
+  }
+
+  private fun playCuteReaction(image: ImageView, heart: TextView, root: View, name: String, reducedMotion: Boolean, forcedIndex: Int? = null) {
     // Ignore repeated taps during one short reaction rather than stacking animators.
     if (reaction?.isRunning == true) return
     reactionDismiss?.let { handler.removeCallbacks(it) }
     reactionDismiss = null
     if (frames.size > 1) {
-      expressionIndex = expressionIndex % (frames.size - 1) + 1
+      expressionIndex = forcedIndex?.coerceIn(0, frames.size - 1) ?: (expressionIndex % (frames.size - 1) + 1)
       image.setImageBitmap(frames[expressionIndex])
     }
     val emotion = listOf("happy", "delighted", "winking", "surprised")[expressionIndex]
@@ -458,6 +538,7 @@ class FloatingDragonService : Service() {
     super.onConfigurationChanged(newConfig)
     gestureActive = false
     hideRemoveTarget()
+    hideSpeechBubble()
     snapToEdge(animate = false, keepSide = true)
   }
 
@@ -467,12 +548,15 @@ class FloatingDragonService : Service() {
     gestureActive = false
     edgeSnap?.cancel(); edgeSnap = null
     hideRemoveTarget()
+    hideSpeechBubble()
     reactionDismiss?.let { handler.removeCallbacks(it) }; reactionDismiss = null
     reaction?.removeAllListeners()
     reaction?.cancel(); reaction = null
     bob?.cancel(); bob = null
     bubble?.let { try { manager.removeView(it) } catch (_: IllegalArgumentException) { } }
     bubble = null
+    bubbleImage = null
+    bubbleHeart = null
     layout = null
     frames.forEach { it.recycle() }; frames.clear()
   }

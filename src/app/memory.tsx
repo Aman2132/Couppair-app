@@ -21,6 +21,7 @@ import { useNest } from "../state/store";
 import { Memory, uid } from "../domain/models";
 import { deleteLocalPhoto, pickLocalPhoto } from "../services/platform";
 import { localDate, validDate } from "../domain/dates";
+import { addDaysYmd } from "../domain/couples";
 
 export default function MemoryEditor() {
   const { id, placeId } = useLocalSearchParams<{
@@ -35,6 +36,7 @@ export default function MemoryEditor() {
   const [date, setDate] = useState(existing?.date || localDate());
   const [photo, setPhoto] = useState(existing?.photo);
   const [sticker, setSticker] = useState(existing?.sticker || "Little love");
+  const [unlockDate, setUnlockDate] = useState(existing?.unlockDate || "");
   const [selectedPlace, setSelectedPlace] = useState(
     existing?.placeId || placeId || "",
   );
@@ -50,6 +52,12 @@ export default function MemoryEditor() {
       notify("Add a title and a valid date using YYYY-MM-DD.");
       return;
     }
+    const cleanUnlock = unlockDate.trim();
+    if (cleanUnlock && !validDate(cleanUnlock)) {
+      notify("Use YYYY-MM-DD for the Time Capsule unlock date.");
+      return;
+    }
+    const linked = state.places.find((p) => p.id === selectedPlace);
     const m: Memory = {
       id: existing?.id || uid(),
       title: title.trim(),
@@ -57,8 +65,11 @@ export default function MemoryEditor() {
       date,
       photo,
       sticker,
+      unlockDate: cleanUnlock || undefined,
       placeId: selectedPlace || undefined,
-      addedBy: existing?.addedBy ?? (state.simulation?.activeDevice ?? "girl"),
+      latitude: linked?.latitude ?? existing?.latitude,
+      longitude: linked?.longitude ?? existing?.longitude,
+      addedBy: existing?.addedBy ?? state.simulation?.activeDevice ?? "girl",
     };
     update((s) => ({
       ...s,
@@ -78,7 +89,9 @@ export default function MemoryEditor() {
           void cleanup();
           closeEditor("/memories");
         }}
-        right={<Badge icon="heart" label={existing ? "EDIT MEMORY" : "NEW MOMENT"} />}
+        right={
+          <Badge icon="heart" label={existing ? "EDIT MEMORY" : "NEW MOMENT"} />
+        }
       />
 
       <Row>
@@ -122,9 +135,7 @@ export default function MemoryEditor() {
             "No place"
           }
           onSelect={(v) =>
-            setSelectedPlace(
-              state.places.find((p) => p.title === v)?.id || "",
-            )
+            setSelectedPlace(state.places.find((p) => p.title === v)?.id || "")
           }
         />
       </Card>
@@ -135,6 +146,44 @@ export default function MemoryEditor() {
           items={["Little love", "Warm hug", "Tiny adventure", "Pure magic"]}
           selected={sticker}
           onSelect={setSticker}
+        />
+      </Card>
+
+      <Card style={{ gap: 10 }}>
+        <Eyebrow color={c.accent}>TIME CAPSULE LOCK (OPTIONAL)</Eyebrow>
+        <Copy muted style={{ fontSize: 12 }}>
+          Seal this memory & photo until a future date—great for anniversaries
+          or secret surprises.
+        </Copy>
+        <Chips
+          items={["No lock", "+7 days", "+1 month", "+1 year"]}
+          selected={
+            !unlockDate
+              ? "No lock"
+              : unlockDate === addDaysYmd(localDate(), 7)
+                ? "+7 days"
+                : unlockDate === addDaysYmd(localDate(), 30)
+                  ? "+1 month"
+                  : unlockDate === addDaysYmd(localDate(), 365)
+                    ? "+1 year"
+                    : ""
+          }
+          onSelect={(choice) => {
+            const today = localDate();
+            if (choice === "No lock") setUnlockDate("");
+            else if (choice === "+7 days") setUnlockDate(addDaysYmd(today, 7));
+            else if (choice === "+1 month")
+              setUnlockDate(addDaysYmd(today, 30));
+            else if (choice === "+1 year")
+              setUnlockDate(addDaysYmd(today, 365));
+          }}
+        />
+        <Field
+          label="Unlock date (YYYY-MM-DD)"
+          value={unlockDate}
+          onChangeText={setUnlockDate}
+          placeholder="Optional, e.g. 2026-12-25"
+          maxLength={10}
         />
       </Card>
 

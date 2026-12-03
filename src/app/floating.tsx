@@ -4,6 +4,9 @@ import {
   AppState,
   Linking,
   Platform,
+  Pressable,
+  StyleSheet,
+  Text,
   View,
 } from "react-native";
 import { File } from "expo-file-system";
@@ -18,6 +21,7 @@ import {
   HeaderBar,
   IconCircle,
   Row,
+  SANS_MEDIUM,
   Screen,
   Title,
   useColors,
@@ -30,6 +34,7 @@ import {
   allowFloatingNotifications,
   floatingStatus,
   openFloatingPermission,
+  sendFloatingReaction,
   startFloatingDragon,
   stopFloatingDragon,
   type FloatingStatus,
@@ -44,6 +49,8 @@ export default function FloatingCompanion() {
   const [error, setError] = useState("");
   const [capture, setCapture] = useState<CaptureRequest>();
   const [face, setFace] = useState(0);
+  const [who, setWho] = useState<"mine" | "partner">("mine");
+  const targetProfile = who === "mine" ? state.profile : state.partner;
 
   const refresh = useCallback(() => {
     void floatingStatus()
@@ -98,7 +105,7 @@ export default function FloatingCompanion() {
             (await AccessibilityInfo.isReduceMotionEnabled());
           await startFloatingDragon(
             uri,
-            state.profile.dragon.name,
+            targetProfile.dragon.name,
             motion,
             emotionUris,
           );
@@ -148,9 +155,49 @@ export default function FloatingCompanion() {
       >
         <Eyebrow color={c.accent}>TAKE A LITTLE COZY WITH YOU</Eyebrow>
         <Title>Your floating companion.</Title>
+        <View
+          style={[
+            styles.whoTrack,
+            { backgroundColor: c.isDark ? "#0F172A" : "rgba(255,255,255,0.8)" },
+          ]}
+        >
+          {(
+            [
+              { id: "mine", label: `My Dragon (${state.profile.dragon.name})` },
+              {
+                id: "partner",
+                label: `${state.partner.name}'s (${state.partner.dragon.name})`,
+              },
+            ] as const
+          ).map((item) => {
+            const active = who === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setWho(item.id)}
+                style={[
+                  styles.whoBtn,
+                  active && { backgroundColor: c.card, elevation: 2 },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.whoText,
+                    { color: active ? c.accent : c.muted },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <Dragon
-          design={state.profile.dragon}
-          mood={state.profile.mood.mood}
+          design={targetProfile.dragon}
+          mood={targetProfile.mood.mood}
           size={235}
           visibleOn="/floating"
           capture={capture}
@@ -177,9 +224,10 @@ export default function FloatingCompanion() {
           </View>
         </Row>
         <Copy muted>
-          Drag {state.profile.dragon.name} anywhere above other Android apps;
+          Drag {targetProfile.dragon.name} anywhere above other Android apps;
           release to snap to the nearest edge, tap to cycle expressions, or drop
-          onto the bottom × target to dismiss.
+          onto the bottom × target to dismiss. When your partner sends a moment,
+          the bubble reacts live!
         </Copy>
       </Card>
 
@@ -196,7 +244,7 @@ export default function FloatingCompanion() {
         <Card style={{ gap: 13 }}>
           <Title small>
             {status.running
-              ? `${state.profile.dragon.name} is floating!`
+              ? `${targetProfile.dragon.name} is floating!`
               : "Ready to launch"}
           </Title>
 
@@ -291,6 +339,24 @@ export default function FloatingCompanion() {
             }
             onPress={start}
           />
+          {status.running ? (
+            <Button
+              secondary
+              icon="heart"
+              title="Test live hug bubble"
+              onPress={() => {
+                void sendFloatingReaction(
+                  `${state.partner.name} sent a Warm hug 💞`,
+                  "happy",
+                ).then((ok) => {
+                  if (!ok)
+                    setError(
+                      "Rebuild the Android app to enable live bubble reactions.",
+                    );
+                });
+              }}
+            />
+          ) : null}
           <Button
             secondary
             icon="square"
@@ -322,3 +388,26 @@ export default function FloatingCompanion() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  whoTrack: {
+    width: "100%",
+    flexDirection: "row",
+    padding: 4,
+    borderRadius: 999,
+    gap: 4,
+  },
+  whoBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  whoText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+});

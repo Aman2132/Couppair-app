@@ -46,6 +46,9 @@ test("renders real 3D geometry, rotates, and updates every design option", async
     "glasses",
     "bag",
     "stars",
+    "beanie",
+    "headphones",
+    "shades",
     "none",
     "scarf",
   ]) {
@@ -58,14 +61,17 @@ test("renders real 3D geometry, rotates, and updates every design option", async
   await page
     .getByRole("button", { name: "Front - 3D dragon", exact: true })
     .click();
-  await page.getByRole("button", { name: "body #B4A6CF", exact: true }).click();
+  await page.getByRole("button", { name: "body #B497D6", exact: true }).click();
   await page
     .getByRole("button", { name: "Save my dragon", exact: true })
     .click();
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "body #B4A6CF", exact: true }),
-  ).toHaveText("✓");
+    page.getByRole("button", { name: "body #B497D6", exact: true }),
+  ).toHaveText(/\S/);
+  await expect(
+    page.getByRole("button", { name: "body #8FB996", exact: true }),
+  ).toHaveText("");
   await expect(page.locator("canvas").filter({ visible: true })).toHaveCount(1);
   await page.getByRole("tab", { name: /Settings$/ }).click();
   await page
@@ -87,13 +93,12 @@ test("renders real 3D geometry, rotates, and updates every design option", async
     page.getByText("3D unavailable - showing 2D fallback"),
   ).toHaveCount(0);
   await expect(page.getByText(/close button/i)).toHaveCount(0);
-  await expect(page.getByText("Expression: neutral")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "neutral", exact: true }),
+  ).toBeVisible();
   let previousFace = await floatingCanvas.screenshot();
   for (const face of ["happy", "wink", "surprised"]) {
-    await page
-      .getByRole("button", { name: "Try another face", exact: true })
-      .click();
-    await expect(page.getByText(`Expression: ${face}`)).toBeVisible();
+    await page.getByRole("button", { name: face, exact: true }).click();
     await expect
       .poll(async () =>
         (await floatingCanvas.screenshot()).equals(previousFace),

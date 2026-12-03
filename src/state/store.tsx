@@ -8,16 +8,61 @@ import React, {
 import {
   AppMode,
   AppState,
+  CareLogEntry,
+  DoodleStroke,
+  MOOD_META,
   PersonaRole,
   initialState,
   normalizeSimulationState,
   uid,
 } from "../domain/models";
+import { localDate } from "../domain/dates";
+import { dragonStage, nextAnniversaryInfo } from "../domain/couples";
 import { localRepository } from "../services/storage";
-import { stopFloatingDragon } from "../services/floatingDragon";
+import {
+  sendFloatingReaction,
+  stopFloatingDragon,
+  syncCoupleWidget,
+} from "../services/floatingDragon";
 import { notificationsAllowed } from "../domain/privacy";
 
 type Update = (fn: (previous: AppState) => AppState) => void;
+type CareAction = CareLogEntry["action"];
+
+function applyCare(
+  normalized: AppState,
+  action: CareAction,
+  xpGain: number,
+): AppState {
+  const today = localDate();
+  const active = normalized.simulation!.activeDevice;
+  const byName =
+    normalized.profile.name || (active === "girl" ? "Maya" : "Leo");
+  const prevCare = normalized.petCare ?? {
+    xp: 0,
+    streak: 0,
+    lastCareDate: "",
+    careLog: [],
+  };
+  const sameDay = prevCare.lastCareDate === today;
+  const entry: CareLogEntry = {
+    id: uid(),
+    by: active,
+    byName,
+    action,
+    at: new Date().toISOString(),
+  };
+  return {
+    ...normalized,
+    petCare: {
+      xp: prevCare.xp + xpGain,
+      streak: sameDay ? Math.max(1, prevCare.streak) : prevCare.streak + 1,
+      lastCareDate: today,
+      lastFedBy: action === "feed" ? active : prevCare.lastFedBy,
+      careLog: [entry, ...prevCare.careLog].slice(0, 12),
+    },
+  };
+}
 
 const Context = createContext<{
   state: AppState;
@@ -27,6 +72,12 @@ const Context = createContext<{
   switchDevice: (target?: PersonaRole) => void;
   sendMoment: (label: string) => void;
   markMomentsSeen: () => void;
+  careForDragons: (action: CareAction, xpGain?: number) => void;
+  submitDailyAnswer: (text: string) => void;
+  nextDailyPrompt: () => void;
+  saveDoodle: (strokes: DoodleStroke[], caption: string) => void;
+  createScratchCard: (title: string, hint: string, when: string) => void;
+  revealScratchCard: () => void;
   ready: boolean;
   error: string;
   retry: () => void;
@@ -79,6 +130,36 @@ export function NestProvider({ children }: React.PropsWithChildren) {
   }, [state, ready]);
 
   useEffect(() => {
+    if (!ready || !state.onboarded) return;
+    const today = localDate();
+    const { daysTogether } = nextAnniversaryInfo(
+      state.anniversaryDate ?? "2026-06-14",
+      today,
+    );
+    const stage = dragonStage(state.petCare?.xp ?? 0);
+    const myMeta = MOOD_META[state.profile.mood.mood] ?? MOOD_META.Calm;
+    const partnerMeta = MOOD_META[state.partner.mood.mood] ?? MOOD_META.Happy;
+    const latestMoment = state.simulation?.moments?.[0];
+    const latestNote =
+      state.doodle?.caption?.trim() ||
+      (latestMoment
+        ? `${latestMoment.fromName}: ${latestMoment.label}`
+        : state.partner.mood.note || "Cozy together in your private nest");
+
+    void syncCoupleWidget({
+      myName: state.profile.name || "You",
+      partnerName: state.partner.name || "Partner",
+      myDragon: state.profile.dragon.name,
+      partnerDragon: state.partner.dragon.name,
+      myMood: `${myMeta.emoji} ${state.profile.mood.custom || state.profile.mood.mood}`,
+      partnerMood: `${partnerMeta.emoji} ${state.partner.mood.custom || state.partner.mood.mood}`,
+      daysTogether,
+      stageLabel: `${stage.emoji} ${stage.stage} · Lv.${stage.level}`,
+      latestNote,
+    });
+  }, [ready, state]);
+
+  useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(""), 3800);
     return () => clearTimeout(timer);
@@ -101,8 +182,7 @@ export function NestProvider({ children }: React.PropsWithChildren) {
       const nextPartner = {
         ...normalized.profile,
         role: current,
-        name:
-          normalized.profile.name || (current === "girl" ? "Maya" : "Leo"),
+        name: normalized.profile.name || (current === "girl" ? "Maya" : "Leo"),
       };
       const nextPairing = {
         ...normalized.pairing,
@@ -127,15 +207,19 @@ export function NestProvider({ children }: React.PropsWithChildren) {
   };
 
   const sendMoment = (label: string) => {
+    const active = state.simulation?.activeDevice ?? "girl";
+    const fromName = state.profile.name || (active === "girl" ? "Maya" : "Leo");
+    void sendFloatingReaction(`${fromName}: ${label}`, "happy");
+
     setState((prev) => {
       const normalized = normalizeSimulationState(prev);
       const from = normalized.simulation!.activeDevice;
-      const fromName =
+      const name =
         normalized.profile.name || (from === "girl" ? "Maya" : "Leo");
       const moment = {
         id: uid(),
         from,
-        fromName,
+        fromName: name,
         dragonName: normalized.profile.dragon.name,
         label,
         sentAt: new Date().toISOString(),
@@ -175,6 +259,129 @@ export function NestProvider({ children }: React.PropsWithChildren) {
     });
   };
 
+  const careForDragons = (action: CareAction, xpGain = 10) => {
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      const next = applyCare(normalized, action, xpGain);
+      if (action === "feed" || action === "pet") {
+        setToast(
+          action === "feed"
+            ? `Fed berry treats to your dragons! (+${xpGain} XP)`
+            : `Gave your dragons cozy pets! (+${xpGain} XP)`,
+        );
+      }
+      return next;
+    });
+  };
+
+  const submitDailyAnswer = (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      const active = normalized.simulation!.activeDevice;
+      const today = localDate();
+      const basePrompt =
+        normalized.dailyPrompt && normalized.dailyPrompt.date === today
+          ? normalized.dailyPrompt
+          : { date: today, promptOffset: 0, answers: {}, savedToMemory: false };
+      const withCare = applyCare(normalized, "spark", 15);
+      return {
+        ...withCare,
+        dailyPrompt: {
+          ...basePrompt,
+          answers: {
+            ...basePrompt.answers,
+            [active]: {
+              text: trimmed,
+              answeredAt: new Date().toISOString(),
+            },
+          },
+        },
+      };
+    });
+    setToast("Daily Spark answered! (+15 XP)");
+  };
+
+  const nextDailyPrompt = () => {
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      const today = localDate();
+      const prevOffset = normalized.dailyPrompt?.promptOffset ?? 0;
+      return {
+        ...normalized,
+        dailyPrompt: {
+          date: today,
+          promptOffset: prevOffset + 1,
+          answers: {},
+          savedToMemory: false,
+        },
+      };
+    });
+  };
+
+  const saveDoodle = (strokes: DoodleStroke[], caption: string) => {
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      const active = normalized.simulation!.activeDevice;
+      const byName =
+        normalized.profile.name || (active === "girl" ? "Maya" : "Leo");
+      const withCare = applyCare(normalized, "doodle", 10);
+      return {
+        ...withCare,
+        doodle: {
+          strokes,
+          caption: caption.trim(),
+          by: active,
+          byName,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+    setToast("Sticky doodle pinned to your nest! (+10 XP)");
+  };
+
+  const createScratchCard = (title: string, hint: string, when: string) => {
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      const active = normalized.simulation!.activeDevice;
+      const fromName =
+        normalized.profile.name || (active === "girl" ? "Maya" : "Leo");
+      return {
+        ...normalized,
+        scratchCard: {
+          id: uid(),
+          title: title.trim(),
+          hint: hint.trim() || "Scratch to reveal tonight's surprise!",
+          when: when.trim(),
+          from: active,
+          fromName,
+          revealed: false,
+          createdAt: new Date().toISOString(),
+        },
+      };
+    });
+    setToast("Surprise scratch card sealed!");
+  };
+
+  const revealScratchCard = () => {
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      if (!normalized.scratchCard || normalized.scratchCard.revealed) {
+        return normalized;
+      }
+      const withCare = applyCare(normalized, "date", 15);
+      return {
+        ...withCare,
+        scratchCard: {
+          ...normalized.scratchCard,
+          revealed: true,
+        },
+      };
+    });
+    setToast("Surprise date revealed! (+15 XP)");
+  };
+
   const isProduction = (state.mode ?? "test") === "production";
 
   const setAppMode = (mode: AppMode) => {
@@ -208,6 +415,12 @@ export function NestProvider({ children }: React.PropsWithChildren) {
         switchDevice,
         sendMoment,
         markMomentsSeen,
+        careForDragons,
+        submitDailyAnswer,
+        nextDailyPrompt,
+        saveDoodle,
+        createScratchCard,
+        revealScratchCard,
         ready,
         error,
         retry: () => {

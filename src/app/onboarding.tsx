@@ -279,9 +279,7 @@ function OnboardingContent() {
         <Card style={{ gap: 14 }}>
           <Row>
             <IconCircle
-              icon={
-                !isProduction && partnerTriggeredInvite ? "mail" : "clock"
-              }
+              icon={!isProduction && partnerTriggeredInvite ? "mail" : "clock"}
               color={c.accent}
               bg={c.accentSoft}
             />

@@ -368,7 +368,11 @@ export function IconCircle({
         justifyContent: "center",
       }}
     >
-      <Feather name={icon} size={Math.round(size * 0.46)} color={color || c.accent} />
+      <Feather
+        name={icon}
+        size={Math.round(size * 0.46)}
+        color={color || c.accent}
+      />
     </View>
   );
 }
@@ -601,11 +605,7 @@ export function Chips<T extends string>({
               style={[
                 styles.chipText,
                 {
-                  color: active
-                    ? c.isDark
-                      ? "#0F172A"
-                      : "#FFFFFF"
-                    : c.text,
+                  color: active ? (c.isDark ? "#0F172A" : "#FFFFFF") : c.text,
                 },
               ]}
             >

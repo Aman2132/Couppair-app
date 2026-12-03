@@ -369,6 +369,92 @@ function Accessories({ design: d }: { design: DragonDesign }) {
           <Star at={[1.05, 2.9, 0]} size={0.09} />
         </>
       )}
+      {d.accessory === "beanie" && (
+        <>
+          <Ball
+            at={[0, 2.66, -0.02]}
+            scale={[0.74, 0.42, 0.56]}
+            color="#E07A5F"
+          />
+          <mesh
+            position={[0, 2.48, -0.01]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={[1, 0.78, 1]}
+          >
+            <torusGeometry args={[0.66, 0.11, 12, 36]} />
+            <Surface color="#F8EFE2" roughness={0.85} glossRoughness={0.16} />
+          </mesh>
+          <Ball
+            at={[0, 3.06, -0.03]}
+            scale={[0.16, 0.16, 0.16]}
+            color="#FFF7EB"
+          />
+        </>
+      )}
+      {d.accessory === "headphones" && (
+        <>
+          <Stroke
+            points={[
+              [-0.86, 2.08, 0.02],
+              [-0.65, 2.86, 0.02],
+              [0, 2.98, 0.02],
+              [0.65, 2.86, 0.02],
+              [0.86, 2.08, 0.02],
+            ]}
+            radius={0.075}
+            color="#334155"
+          />
+          {[-1, 1].map((side) => (
+            <group key={side}>
+              <Ball
+                at={[side * 0.87, 2.06, 0.03]}
+                scale={[0.16, 0.28, 0.24]}
+                color="#334155"
+              />
+              <Ball
+                at={[side * 0.96, 2.06, 0.03]}
+                scale={[0.07, 0.17, 0.14]}
+                color="#FF4D6D"
+                shiny
+              />
+            </group>
+          ))}
+        </>
+      )}
+      {d.accessory === "shades" && (
+        <>
+          {[-1, 1].map((side) => (
+            <group key={side}>
+              <Ball
+                at={[side * 0.36, 2.15, 0.74]}
+                scale={[0.25, 0.17, 0.04]}
+                color="#111827"
+                shiny
+              />
+              <mesh
+                position={[side * 0.36, 2.15, 0.745]}
+                rotation={[0, side * 0.08, 0]}
+              >
+                <torusGeometry args={[0.23, 0.026, 8, 28]} />
+                <Surface
+                  color="#0F172A"
+                  roughness={0.25}
+                  glossRoughness={0.08}
+                />
+              </mesh>
+            </group>
+          ))}
+          <Stroke
+            points={[
+              [-0.14, 2.18, 0.78],
+              [0, 2.2, 0.8],
+              [0.14, 2.18, 0.78],
+            ]}
+            radius={0.028}
+            color="#0F172A"
+          />
+        </>
+      )}
     </>
   );
 }
@@ -512,6 +598,8 @@ export function DragonModel({
   animate,
   glossy = false,
   expression = "neutral",
+  stageScale = 1,
+  aura = false,
 }: {
   design: DragonDesign;
   mood: Mood;
@@ -519,6 +607,8 @@ export function DragonModel({
   animate: boolean;
   glossy?: boolean;
   expression?: CompanionExpression;
+  stageScale?: number;
+  aura?: boolean;
 }) {
   const root = useRef<Group>(null);
   const leftWing = useRef<Group>(null);
@@ -528,7 +618,7 @@ export function DragonModel({
   useEffect(() => {
     elapsed.current = 0;
     invalidate();
-  }, [animate, mood, d, yaw, glossy, expression, invalidate]);
+  }, [animate, mood, d, yaw, glossy, expression, stageScale, aura, invalidate]);
   useFrame((_, delta) => {
     if (!root.current) return;
     elapsed.current += Math.min(delta, 0.05);
@@ -576,7 +666,11 @@ export function DragonModel({
           depthWrite={false}
         />
       </mesh>
-      <group ref={root} rotation={[0, yaw, 0]}>
+      <group
+        ref={root}
+        rotation={[0, yaw, 0]}
+        scale={[stageScale, stageScale, stageScale]}
+      >
         <group ref={leftWing}>
           <Wing side={-1} design={d} />
         </group>
@@ -703,6 +797,13 @@ export function DragonModel({
           </mesh>
         ))}
         <Accessories design={d} />
+        {aura ? (
+          <>
+            <Star at={[-1.25, 2.25, -0.1]} size={0.12} color="#FDE68A" />
+            <Star at={[1.3, 2.1, -0.15]} size={0.11} color="#FDE68A" />
+            <Star at={[0, 3.38, -0.1]} size={0.1} color="#FEF08A" />
+          </>
+        ) : null}
       </group>
     </CompanionFinish.Provider>
   );

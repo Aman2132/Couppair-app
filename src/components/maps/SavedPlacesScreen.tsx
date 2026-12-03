@@ -20,7 +20,10 @@ import { useNest } from "../../state/store";
 import { currentLocation } from "../../services/platform";
 import { MapNotice } from "./MapNotice";
 
-const STATUS_STYLE: Record<string, { color: string; bg: string; darkBg: string }> = {
+const STATUS_STYLE: Record<
+  string,
+  { color: string; bg: string; darkBg: string }
+> = {
   idea: { color: "#0EA5E9", bg: "#E0F2FE", darkBg: "#132B43" },
   planned: { color: "#FF4D6D", bg: "#FFE8ED", darkBg: "#3F1E28" },
   visited: { color: "#10B981", bg: "#DDFBEE", darkBg: "#15372C" },

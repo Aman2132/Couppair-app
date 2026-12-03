@@ -47,6 +47,8 @@ export function Dragon({
   capture,
   glossy = false,
   expression = "neutral",
+  stageScale = 1,
+  aura = false,
 }: {
   design: DragonDesign;
   size?: number;
@@ -58,6 +60,8 @@ export function Dragon({
   capture?: CaptureRequest;
   glossy?: boolean;
   expression?: CompanionExpression;
+  stageScale?: number;
+  aura?: boolean;
 }) {
   const [yaw, setYaw] = useState(-0.32);
   const [systemReduced, setSystemReduced] = useState(true);
@@ -119,6 +123,8 @@ export function Dragon({
                 yaw={yaw}
                 glossy={glossy}
                 expression={expression}
+                stageScale={stageScale}
+                aura={aura}
                 animate={animate && !reducedMotion && !systemReduced}
               />
               <CaptureDragon request={capture} />

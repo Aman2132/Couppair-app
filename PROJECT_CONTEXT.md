@@ -8,6 +8,8 @@ Read DOCUMENTATION.md before changing pairing, privacy, persistence or device pe
 
 ## Changelog
 
+2026-12-02: Added high-love couples enhancements (excluding Firebase and Heartbeat): Anniversary & Days-Together milestone counter, Dragon Growth & Evolution stages (`Hatchling` -> `Sky Guardian`) with Feed/Pet care loop, 5 Cozy Nest room themes, 3 new 3D accessories (`beanie`, `headphones`, `shades`), Answer-to-Reveal Daily Spark prompts, finger-drawn Sticky Doodle canvas (`/doodle`), Date Roulette & interactive Scratch-Off Surprise cards, Time-Capsule Memories (`unlockDate`), 3D Story Map Saved-Place/Polaroid pins + opt-in Partner Meet Halfway, Floating Partner Dragon live reaction speech bubbles, and a native Android Home Screen Widget (`CoupleWidgetProvider`). Rebuild Android native app (`npm run android -- --device`) for the new native reaction & widget receiver.
+
 2026-12-01: Upgraded the Map tab to a Snap Map-style 3D view with extruded Mapbox Standard 3D buildings,
 facades, landmarks and trees, a `58°` tilted street-level camera, a right-side floating `3D`/`2D` + zoom +
 compass dock, glowing dragon avatar pin, category-colored hotspot markers and a collapsible floating

@@ -18,7 +18,12 @@ import {
   Title,
   useColors,
 } from "../../components/ui";
-import { defaultDragon, DragonDesign } from "../../domain/models";
+import {
+  defaultDragon,
+  DragonDesign,
+  type NestThemeId,
+} from "../../domain/models";
+import { DRAGON_STAGES, NEST_THEMES, dragonStage } from "../../domain/couples";
 import { useNest } from "../../state/store";
 
 const BODY_PALETTE = [
@@ -52,7 +57,8 @@ export default function Dragons() {
 }
 
 function DragonsStudio() {
-  const { state, isProduction, update, switchDevice, notify } = useNest();
+  const { state, isProduction, update, switchDevice, careForDragons, notify } =
+    useNest();
   const c = useColors();
   const activeRole = state.simulation?.activeDevice ?? "girl";
   const partnerRole = activeRole === "girl" ? "boy" : "girl";
@@ -66,9 +72,18 @@ function DragonsStudio() {
     setDraft((d) => ({ ...d, [key]: value }));
 
   const design = owner === "mine" ? draft : state.partner.dragon;
+  const petCare = state.petCare ?? {
+    xp: 0,
+    streak: 0,
+    lastCareDate: "",
+    careLog: [],
+  };
+  const stage = dragonStage(petCare.xp);
+  const nestThemeId: NestThemeId = state.nestTheme ?? "cozy";
+  const nestTheme = NEST_THEMES[nestThemeId];
   const stageColors: readonly [string, string] = c.isDark
-    ? ["#1A243B", "#261A35"]
-    : ["#EEF6FF", "#FFF0F5"];
+    ? nestTheme.darkColors
+    : nestTheme.lightColors;
 
   return (
     <Screen>
@@ -163,9 +178,7 @@ function DragonsStudio() {
               },
             ]}
           >
-            <View
-              style={[styles.miniDot, { backgroundColor: design.body }]}
-            />
+            <View style={[styles.miniDot, { backgroundColor: design.body }]} />
             <View
               style={[styles.miniDot, { backgroundColor: design.accent }]}
             />
@@ -180,10 +193,10 @@ function DragonsStudio() {
           size={240}
           interactive
           visibleOn="/dragons"
+          stageScale={stage.scale}
+          aura={stage.level >= 4}
           mood={
-            owner === "mine"
-              ? state.profile.mood.mood
-              : state.partner.mood.mood
+            owner === "mine" ? state.profile.mood.mood : state.partner.mood.mood
           }
           reducedMotion={state.preferences.reducedMotion}
         />
@@ -191,10 +204,130 @@ function DragonsStudio() {
         <View style={{ alignItems: "center", gap: 3 }}>
           <Title small>{design.name}</Title>
           <Copy muted style={{ fontSize: 12 }}>
-            {design.wings} wings · {design.horns} horns · {design.tail} tail
+            {stage.emoji} {stage.stage} · {design.wings} wings · {design.horns}{" "}
+            horns · {design.tail} tail
           </Copy>
         </View>
       </GradientCard>
+
+      {/* Dragon Growth & Care Loop */}
+      <Card style={{ gap: 12 }}>
+        <Row>
+          <Badge
+            icon="award"
+            label={`${stage.emoji} ${stage.stage.toUpperCase()} · LV.${stage.level}`}
+            color={c.accent}
+            bg={c.accentSoft}
+          />
+          <Badge
+            icon="zap"
+            label={`${petCare.streak} DAY STREAK`}
+            color={c.amber}
+            bg={c.isDark ? "#3B2E16" : "#FEF3C7"}
+          />
+        </Row>
+
+        <View style={{ gap: 6 }}>
+          <Row>
+            <Text style={[styles.sectionTitle, { color: c.text }]}>
+              Cozy Growth
+            </Text>
+            <Copy muted style={{ fontSize: 12, fontWeight: "700" }}>
+              {stage.nextXp
+                ? `${petCare.xp} / ${stage.nextXp} XP`
+                : `${petCare.xp} XP · Max Stage!`}
+            </Copy>
+          </Row>
+          <View
+            style={[
+              styles.xpTrack,
+              { backgroundColor: c.isDark ? "#0F172A" : "#E2E8F0" },
+            ]}
+          >
+            <View
+              style={[
+                styles.xpFill,
+                {
+                  width: `${Math.round(stage.progress * 100)}%`,
+                  backgroundColor: c.accent,
+                },
+              ]}
+            />
+          </View>
+          <Copy muted style={{ fontSize: 11.5 }}>
+            {DRAGON_STAGES.map((s) => `${s.emoji} ${s.stage}`).join(" → ")}
+          </Copy>
+        </View>
+
+        <Row style={{ gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Button
+              accent
+              icon="heart"
+              title="Feed Berry (+10)"
+              onPress={() => careForDragons("feed", 10)}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button
+              secondary
+              icon="sun"
+              title="Pet (+5 XP)"
+              onPress={() => careForDragons("pet", 5)}
+            />
+          </View>
+        </Row>
+
+        {petCare.careLog.length > 0 ? (
+          <View style={{ gap: 4 }}>
+            <Eyebrow>RECENT CARE LOG</Eyebrow>
+            {petCare.careLog.slice(0, 3).map((item) => (
+              <Copy key={item.id} muted style={{ fontSize: 12 }}>
+                • {item.byName}{" "}
+                {item.action === "feed"
+                  ? "fed berry treats 🍓"
+                  : item.action === "pet"
+                    ? "gave cozy pets 🫧"
+                    : item.action === "spark"
+                      ? "answered Daily Spark ✨"
+                      : item.action === "doodle"
+                        ? "pinned a doodle 🎨"
+                        : "unlocked a surprise 🎁"}
+              </Copy>
+            ))}
+          </View>
+        ) : null}
+      </Card>
+
+      {/* Shared Nest Room Decor */}
+      <Card style={{ gap: 10 }}>
+        <Row>
+          <IconCircle
+            icon="home"
+            size={34}
+            color={c.accent}
+            bg={c.accentSoft}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.sectionTitle, { color: c.text }]}>
+              Cozy Nest Room Decor
+            </Text>
+            <Copy muted style={{ fontSize: 12 }}>
+              Sets the backdrop for your couple pedestal on Home
+            </Copy>
+          </View>
+        </Row>
+        <Chips
+          items={Object.keys(NEST_THEMES) as (keyof typeof NEST_THEMES)[]}
+          selected={nestThemeId}
+          onSelect={(theme) => {
+            update((s) => ({ ...s, nestTheme: theme }));
+            notify(
+              `Nest decor set to ${NEST_THEMES[theme].label} ${NEST_THEMES[theme].emoji}`,
+            );
+          }}
+        />
+      </Card>
 
       {owner !== "mine" ? (
         <Card style={{ gap: 12 }}>
@@ -357,6 +490,9 @@ function DragonsStudio() {
                     "glasses",
                     "bag",
                     "stars",
+                    "beanie",
+                    "headphones",
+                    "shades",
                     "none",
                   ] as const
                 }
@@ -475,5 +611,14 @@ const styles = StyleSheet.create({
     borderRadius: 21,
     justifyContent: "center",
     alignItems: "center",
+  },
+  xpTrack: {
+    height: 10,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  xpFill: {
+    height: "100%",
+    borderRadius: 999,
   },
 });

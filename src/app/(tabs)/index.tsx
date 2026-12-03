@@ -17,9 +17,18 @@ import {
   useColors,
 } from "../../components/ui";
 import { Dragon } from "../../components/Dragon";
+import { DailySparkCard } from "../../components/couples/DailySparkCard";
+import { DoodleCard } from "../../components/couples/DoodleCard";
+import { DatePlayCard } from "../../components/couples/DatePlayCard";
 import { useNest } from "../../state/store";
 import { APP_NAME, MOODS, MOOD_META, Mood } from "../../domain/models";
 import { notificationsAllowed } from "../../domain/privacy";
+import { localDate } from "../../domain/dates";
+import {
+  NEST_THEMES,
+  dragonStage,
+  nextAnniversaryInfo,
+} from "../../domain/couples";
 
 const QUICK_MOMENTS = [
   { label: "Warm hug", emoji: "🤗", sub: "Cozy squeeze" },
@@ -36,6 +45,7 @@ export default function Home() {
     switchDevice,
     sendMoment,
     markMomentsSeen,
+    careForDragons,
     notify,
   } = useNest();
   const c = useColors();
@@ -54,6 +64,20 @@ export default function Home() {
 
   const myMoodMeta = MOOD_META[s.profile.mood.mood] ?? MOOD_META.Calm;
   const partnerMoodMeta = MOOD_META[s.partner.mood.mood] ?? MOOD_META.Happy;
+
+  const today = localDate();
+  const anniversary = nextAnniversaryInfo(
+    s.anniversaryDate ?? "2026-06-14",
+    today,
+  );
+  const petCare = s.petCare ?? {
+    xp: 45,
+    streak: 3,
+    lastCareDate: today,
+    careLog: [],
+  };
+  const stage = dragonStage(petCare.xp);
+  const nestTheme = NEST_THEMES[s.nestTheme ?? "cozy"];
 
   const simulate = () => {
     const mood: Mood =
@@ -76,12 +100,8 @@ export default function Home() {
   };
 
   const heroColors: readonly [string, string] = c.isDark
-    ? activeRole === "girl"
-      ? ["#29172A", "#142238"]
-      : ["#13263E", "#221933"]
-    : activeRole === "girl"
-      ? ["#FFF0F4", "#EDF6FF"]
-      : ["#EAF6FF", "#FFF1F5"];
+    ? nestTheme.darkColors
+    : nestTheme.lightColors;
 
   const adventureColors: readonly [string, string] = c.isDark
     ? ["#331F24", "#271F3A"]
@@ -103,10 +123,10 @@ export default function Home() {
             <Text style={[styles.brandText, { color: c.text }]}>
               {APP_NAME}
             </Text>
-            <View style={[styles.pairedPill, { backgroundColor: c.accentSoft }]}>
-              <View
-                style={[styles.liveDot, { backgroundColor: c.emerald }]}
-              />
+            <View
+              style={[styles.pairedPill, { backgroundColor: c.accentSoft }]}
+            >
+              <View style={[styles.liveDot, { backgroundColor: c.emerald }]} />
               <Text style={[styles.pairedPillText, { color: c.accent }]}>
                 Paired with {s.partner.name}
               </Text>
@@ -147,12 +167,48 @@ export default function Home() {
         </Copy>
       </View>
 
+      {/* Anniversary & Milestone Strip */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Anniversary and dragon growth overview"
+        onPress={() => router.push("/settings")}
+        style={[
+          styles.milestoneStrip,
+          { backgroundColor: c.card, borderColor: c.line },
+        ]}
+      >
+        <View style={[styles.milestonePill, { backgroundColor: c.accentSoft }]}>
+          <Text style={[styles.milestonePillText, { color: c.accent }]}>
+            💕 {anniversary.daysTogether} days together
+          </Text>
+        </View>
+        <Text
+          numberOfLines={1}
+          style={[styles.milestoneMeta, { color: c.muted }]}
+        >
+          {anniversary.daysUntilMilestone}d to {anniversary.nextMilestoneLabel}
+        </Text>
+        <View
+          style={[
+            styles.milestonePill,
+            { backgroundColor: c.isDark ? "#1E293B" : "#FEF3C7" },
+          ]}
+        >
+          <Text
+            style={[
+              styles.milestonePillText,
+              { color: c.isDark ? "#FBBF24" : "#B45309" },
+            ]}
+          >
+            {stage.emoji} Lv.{stage.level} · {petCare.streak}d
+          </Text>
+        </View>
+      </Pressable>
+
       {/* Incoming Cross-Device Moment Banner */}
       {latestIncoming ? (
         <GradientCard
-          colors={
-            c.isDark ? ["#3B1929", "#1E293B"] : ["#FFE4EC", "#E0F2FE"]
-          }
+          colors={c.isDark ? ["#3B1929", "#1E293B"] : ["#FFE4EC", "#E0F2FE"]}
           style={{ gap: 10 }}
         >
           <Row>
@@ -171,7 +227,8 @@ export default function Home() {
             </Pressable>
           </Row>
           <Title small>
-            {latestIncoming.dragonName} delivered a &ldquo;{latestIncoming.label}
+            {latestIncoming.dragonName} delivered a &ldquo;
+            {latestIncoming.label}
             &rdquo;!
           </Title>
           <Copy muted>
@@ -199,28 +256,47 @@ export default function Home() {
         <Row>
           <Badge
             icon="feather"
-            label="TWO DRAGONS · ONE COZY NEST"
+            label={`${nestTheme.emoji} ${nestTheme.label.toUpperCase()} NEST · ${nestTheme.accents}`}
             color={c.accent}
             bg={c.isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.85)"}
           />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Customize dragons"
-            onPress={() => router.push("/dragons")}
-            style={[
-              styles.miniStudioPill,
-              {
-                backgroundColor: c.isDark
-                  ? "rgba(255,255,255,0.1)"
-                  : "rgba(255,255,255,0.9)",
-              },
-            ]}
-          >
-            <Feather name="sliders" size={12} color={c.text} />
-            <Text style={[styles.miniStudioText, { color: c.text }]}>
-              Studio
-            </Text>
-          </Pressable>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Feed berry treats to dragons"
+              onPress={() => careForDragons("feed", 10)}
+              style={[
+                styles.miniStudioPill,
+                {
+                  backgroundColor: c.isDark
+                    ? "rgba(255,255,255,0.12)"
+                    : "rgba(255,255,255,0.92)",
+                },
+              ]}
+            >
+              <Text style={[styles.miniStudioText, { color: c.accent }]}>
+                🍓 Feed ({petCare.xp} XP)
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Customize dragons"
+              onPress={() => router.push("/dragons")}
+              style={[
+                styles.miniStudioPill,
+                {
+                  backgroundColor: c.isDark
+                    ? "rgba(255,255,255,0.1)"
+                    : "rgba(255,255,255,0.9)",
+                },
+              ]}
+            >
+              <Feather name="sliders" size={12} color={c.text} />
+              <Text style={[styles.miniStudioText, { color: c.text }]}>
+                Studio
+              </Text>
+            </Pressable>
+          </View>
         </Row>
 
         <View style={styles.dragonsStage}>
@@ -240,6 +316,8 @@ export default function Home() {
                 design={s.profile.dragon}
                 size={142}
                 mood={s.profile.mood.mood}
+                stageScale={stage.scale}
+                aura={stage.level >= 4}
                 animate
                 reducedMotion={s.preferences.reducedMotion}
               />
@@ -284,6 +362,8 @@ export default function Home() {
                 design={s.partner.dragon}
                 size={142}
                 mood={s.partner.mood.mood}
+                stageScale={stage.scale}
+                aura={stage.level >= 4}
                 animate
                 reducedMotion={s.preferences.reducedMotion}
               />
@@ -511,6 +591,10 @@ export default function Home() {
         ) : null}
       </Card>
 
+      {/* Daily Spark & Shared Sticky Doodle */}
+      <DailySparkCard />
+      <DoodleCard />
+
       {/* Next Date Adventure Spotlight */}
       <GradientCard colors={adventureColors} style={{ gap: 13 }}>
         <Row>
@@ -550,6 +634,9 @@ export default function Home() {
           onPress={() => router.push("/map")}
         />
       </GradientCard>
+
+      {/* Date Roulette & Scratch-Off Surprise */}
+      <DatePlayCard />
 
       {/* Simulation Quick Actions Card (Test Mode only) */}
       {!isProduction ? (
@@ -741,5 +828,32 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     paddingTop: 4,
+  },
+  milestoneStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    padding: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+    elevation: 2,
+  },
+  milestonePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  milestonePillText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  milestoneMeta: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 11.5,
+    fontWeight: "600",
+    flex: 1,
+    textAlign: "center",
   },
 });

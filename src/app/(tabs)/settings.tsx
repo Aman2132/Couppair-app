@@ -19,6 +19,7 @@ import {
 import { useNest } from "../../state/store";
 import { exportData, deleteLocalPhoto } from "../../services/platform";
 import { stopFloatingDragon } from "../../services/floatingDragon";
+import { validDate } from "../../domain/dates";
 import type { AppMode } from "../../domain/models";
 
 function AppModeSwitch({
@@ -53,7 +54,8 @@ function AppModeSwitch({
             style={[
               styles.modeBtn,
               selected && {
-                backgroundColor: item.id === "production" ? c.emerald : c.accent,
+                backgroundColor:
+                  item.id === "production" ? c.emerald : c.accent,
                 elevation: 2,
               },
             ]}
@@ -96,6 +98,9 @@ function SettingsContent() {
   const mode: AppMode = isProduction ? "production" : "test";
 
   const [name, setName] = useState(state.profile.name);
+  const [anniversary, setAnniversary] = useState(
+    state.anniversaryDate ?? "2026-06-14",
+  );
   const [email, setEmail] = useState(state.account?.email ?? "");
   const [from, setFrom] = useState(state.preferences.notifications.from);
   const [to, setTo] = useState(state.preferences.notifications.to);
@@ -161,9 +166,7 @@ function SettingsContent() {
       {/* Dual-Device Simulation Lab Card (Test Mode only) */}
       {!isProduction ? (
         <GradientCard
-          colors={
-            c.isDark ? ["#1C2540", "#2A1934"] : ["#EEF6FF", "#FFF0F4"]
-          }
+          colors={c.isDark ? ["#1C2540", "#2A1934"] : ["#EEF6FF", "#FFF0F4"]}
           style={{ gap: 13 }}
         >
           <Row>
@@ -213,7 +216,9 @@ function SettingsContent() {
           />
 
           <Row>
-            <Copy style={{ fontWeight: "600" }}>Show top device switcher bar</Copy>
+            <Copy style={{ fontWeight: "600" }}>
+              Show top device switcher bar
+            </Copy>
             <Switch
               accessibilityLabel="Show top device switcher bar"
               value={state.simulation?.enabled !== false}
@@ -243,6 +248,13 @@ function SettingsContent() {
           onChangeText={setName}
           maxLength={40}
         />
+        <Field
+          label="Our anniversary (YYYY-MM-DD)"
+          value={anniversary}
+          onChangeText={setAnniversary}
+          placeholder="2026-06-14"
+          maxLength={10}
+        />
         <Button
           accent
           icon="check"
@@ -252,8 +264,13 @@ function SettingsContent() {
               notify("Add a name first.");
               return;
             }
+            if (anniversary.trim() && !validDate(anniversary.trim())) {
+              notify("Use YYYY-MM-DD for your anniversary date.");
+              return;
+            }
             update((s) => ({
               ...s,
+              anniversaryDate: anniversary.trim() || s.anniversaryDate,
               profile: { ...s.profile, name: name.trim() },
             }));
             notify("Profile saved across your nest.");
@@ -499,9 +516,7 @@ function SettingsContent() {
         <Button
           secondary
           title={
-            isProduction
-              ? "Disconnect pairing"
-              : "Disconnect our demo pairing"
+            isProduction ? "Disconnect pairing" : "Disconnect our demo pairing"
           }
           onPress={() => setConfirm("unpair")}
         />

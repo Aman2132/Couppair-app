@@ -66,6 +66,7 @@ function Shell() {
           <Stack.Screen name="saved-places" />
           <Stack.Screen name="memory" />
           <Stack.Screen name="floating" />
+          <Stack.Screen name="doodle" />
         </Stack.Protected>
       </Stack>
       {error ? (

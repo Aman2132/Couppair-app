@@ -15,6 +15,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { router, usePathname } from "expo-router";
@@ -35,11 +36,18 @@ import {
 import {
   DATE_CATEGORIES,
   distanceMeters,
+  formatDistance,
   type DateCategory,
   type DateSpot,
   type MapPoint,
   validMapPoint,
 } from "../../domain/dateSpots";
+import { localDate } from "../../domain/dates";
+import {
+  coupleCameraTarget,
+  isTimeCapsuleLocked,
+  midpointBetween,
+} from "../../domain/couples";
 import { useNest } from "../../state/store";
 import { clearDateSpotCache } from "../../services/dateSpots";
 import {
@@ -128,16 +136,36 @@ function GlassCircleButton({
   );
 }
 
+function resolvePartnerPoint(
+  userPoint: MapPoint,
+  saved: { latitude: number; longitude: number } | undefined,
+): MapPoint {
+  if (
+    saved &&
+    validMapPoint({ latitude: saved.latitude, longitude: saved.longitude })
+  ) {
+    return { latitude: saved.latitude, longitude: saved.longitude };
+  }
+  return {
+    latitude: Math.max(-85, Math.min(85, userPoint.latitude + 0.012)),
+    longitude: Math.max(-179, Math.min(179, userPoint.longitude + 0.014)),
+  };
+}
+
 function DiscoveryMap({
   startNearMe,
+  focused,
   onPrivacy,
 }: {
   startNearMe: boolean;
+  focused: boolean;
   onPrivacy: () => void;
 }) {
   const { sdk, error, retry } = useMapboxSDK();
   const { state } = useNest();
   const insets = useSafeAreaInsets();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const topOffset = Math.max(insets.top, 10) + 6;
   const dark = state.preferences.dark;
   const reducedMotion = state.preferences.reducedMotion;
 
@@ -160,6 +188,9 @@ function DiscoveryMap({
   const [sheetHeight, setSheetHeight] = useState(190);
   const [mapError, setMapError] = useState(false);
   const [mapAttempt, setMapAttempt] = useState(0);
+  const [partnerVisible, setPartnerVisible] = useState(
+    Boolean(state.partnerMapPreview?.enabled),
+  );
 
   const moveCamera = useCallback((next: Omit<CameraCommand, "seq">) => {
     seqRef.current += 1;
@@ -186,21 +217,49 @@ function DiscoveryMap({
     });
   }, [mapReady, cameraCommand, reducedMotion]);
 
+  const frameUserOrCouple = useCallback(
+    (userPoint: MapPoint, partner: MapPoint | null) => {
+      const target = coupleCameraTarget(userPoint, partner, {
+        maxZoom: MAPBOX_LOCATE_ZOOM,
+        defaultPitch: MAPBOX_3D_PITCH,
+        min3DZoom: MAPBOX_MIN_3D_ZOOM,
+        viewportWidth: winWidth,
+        viewportHeight: Math.max(
+          220,
+          winHeight - (topOffset + 120) - sheetHeight,
+        ),
+      });
+      setIs3D(target.pitch >= 25);
+      moveCamera({
+        centerCoordinate: target.centerCoordinate,
+        zoomLevel: target.zoomLevel,
+        pitch: target.pitch,
+        heading: target.heading,
+      });
+      return target;
+    },
+    [moveCamera, sheetHeight, topOffset, winHeight, winWidth],
+  );
+
   const onLocated = useCallback(
     (next: MapPoint) => {
-      setCenter(next);
-      setSearchedCenter(next);
+      const activePartner = partnerVisible
+        ? resolvePartnerPoint(next, state.partnerMapPreview)
+        : null;
+      const target = frameUserOrCouple(next, activePartner);
+      const searchCenter =
+        target.mode === "couple"
+          ? {
+              latitude: target.centerCoordinate[1],
+              longitude: target.centerCoordinate[0],
+            }
+          : next;
+      setCenter(searchCenter);
+      setSearchedCenter(searchCenter);
       setSelectedID(null);
-      setIs3D(true);
-      moveCamera({
-        centerCoordinate: [next.longitude, next.latitude],
-        zoomLevel: MAPBOX_LOCATE_ZOOM,
-        pitch: MAPBOX_3D_PITCH,
-        heading: -16,
-      });
-      void search(next);
+      void search(searchCenter);
     },
-    [moveCamera, search],
+    [frameUserOrCouple, partnerVisible, search, state.partnerMapPreview],
   );
 
   const {
@@ -208,7 +267,7 @@ function DiscoveryMap({
     busy: locating,
     error: locationError,
     locate,
-  } = useMapLocation(startNearMe, true, onLocated);
+  } = useMapLocation(startNearMe, focused, onLocated);
 
   const visible = useMemo(
     () =>
@@ -217,6 +276,59 @@ function DiscoveryMap({
         .slice(0, 20),
     [discovery.spots, category],
   );
+  const savedPins = useMemo(
+    () =>
+      state.places.filter(
+        (p): p is typeof p & { latitude: number; longitude: number } =>
+          typeof p.latitude === "number" &&
+          typeof p.longitude === "number" &&
+          validMapPoint({ latitude: p.latitude, longitude: p.longitude }),
+      ),
+    [state.places],
+  );
+  const today = localDate();
+  const memoryPins = useMemo(
+    () =>
+      state.memories
+        .filter((m) => !isTimeCapsuleLocked(m.unlockDate, today))
+        .map((m) => {
+          const linked = m.placeId
+            ? state.places.find((p) => p.id === m.placeId)
+            : undefined;
+          const lat = m.latitude ?? linked?.latitude;
+          const lng = m.longitude ?? linked?.longitude;
+          if (
+            typeof lat !== "number" ||
+            typeof lng !== "number" ||
+            !validMapPoint({ latitude: lat, longitude: lng })
+          ) {
+            return null;
+          }
+          return { ...m, latitude: lat, longitude: lng };
+        })
+        .filter((m): m is NonNullable<typeof m> => Boolean(m)),
+    [state.memories, state.places, today],
+  );
+  const partnerPoint = useMemo<MapPoint | null>(() => {
+    if (!partnerVisible || !point) return null;
+    return resolvePartnerPoint(point, state.partnerMapPreview);
+  }, [partnerVisible, point, state.partnerMapPreview]);
+
+  function meetHalfway() {
+    if (!point || !partnerPoint) return;
+    const mid = midpointBetween(point, partnerPoint);
+    setIs3D(true);
+    setCenter(mid);
+    setSearchedCenter(mid);
+    setSelectedID(null);
+    moveCamera({
+      centerCoordinate: [mid.longitude, mid.latitude],
+      zoomLevel: 15.8,
+      pitch: 56,
+      heading: -12,
+    });
+    void discovery.search(mid);
+  }
   const selected = visible.find((s) => s.id === selectedID);
   const showAreaSearch =
     center && (!searchedCenter || distanceMeters(center, searchedCenter) > 600);
@@ -310,7 +422,6 @@ function DiscoveryMap({
     );
 
   const { MapView, Camera: MapCamera, StyleImport, MarkerView } = sdk;
-  const topOffset = Math.max(insets.top, 10) + 6;
   const dockSurface = dark
     ? "rgba(18, 25, 36, 0.9)"
     : "rgba(255, 255, 255, 0.93)";
@@ -326,6 +437,7 @@ function DiscoveryMap({
         style={styles.map}
         styleURL={MAPBOX_STYLE_URL}
         projection="globe"
+        surfaceView={false}
         pitchEnabled
         rotateEnabled
         zoomEnabled
@@ -337,6 +449,10 @@ function DiscoveryMap({
         scaleBarEnabled={false}
         logoPosition={{ left: 16, bottom: sheetHeight + 16 }}
         attributionPosition={{ left: 104, bottom: sheetHeight + 16 }}
+        onDidFinishLoadingStyle={() => {
+          setMapError(false);
+          setMapReady(true);
+        }}
         onDidFinishLoadingMap={() => {
           setMapError(false);
           setMapReady(true);
@@ -492,6 +608,118 @@ function DiscoveryMap({
             </MarkerView>
           );
         })}
+
+        {/* Saved Place Heart Pins */}
+        {savedPins.map((place) => (
+          <MarkerView
+            key={`saved-${place.id}`}
+            coordinate={[place.longitude, place.latitude]}
+            anchor={{ x: 0.5, y: 1 }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Saved place ${place.title}`}
+              onPress={() =>
+                router.push({ pathname: "/place", params: { id: place.id } })
+              }
+              style={styles.hotspotWrap}
+            >
+              <View style={styles.savedHeartPin}>
+                <Feather name="heart" size={14} color="#FFFFFF" />
+              </View>
+              <View
+                style={[
+                  styles.hotspotLabelPill,
+                  {
+                    backgroundColor: dark
+                      ? "rgba(15, 23, 42, 0.92)"
+                      : "rgba(255, 255, 255, 0.96)",
+                  },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.hotspotLabelText,
+                    { color: dark ? "#F8FAFC" : "#0F172A" },
+                  ]}
+                >
+                  ♥ {place.title}
+                </Text>
+              </View>
+            </Pressable>
+          </MarkerView>
+        ))}
+
+        {/* Unlocked Memory Polaroid Pins */}
+        {memoryPins.map((mem) => (
+          <MarkerView
+            key={`mem-${mem.id}`}
+            coordinate={[mem.longitude, mem.latitude]}
+            anchor={{ x: 0.5, y: 1 }}
+            allowOverlap
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Memory ${mem.title}`}
+              onPress={() =>
+                router.push({ pathname: "/memory", params: { id: mem.id } })
+              }
+              style={styles.polaroidPin}
+            >
+              {mem.photo ? (
+                <Image
+                  source={{ uri: mem.photo }}
+                  style={styles.polaroidImage}
+                />
+              ) : (
+                <View style={styles.polaroidEmpty}>
+                  <Text style={{ fontSize: 15 }}>📸</Text>
+                </View>
+              )}
+              <Text numberOfLines={1} style={styles.polaroidCaption}>
+                {mem.title}
+              </Text>
+            </Pressable>
+          </MarkerView>
+        ))}
+
+        {/* Opt-In Partner Dragon Preview Pin */}
+        {partnerPoint && point ? (
+          <MarkerView
+            coordinate={[partnerPoint.longitude, partnerPoint.latitude]}
+            anchor={{ x: 0.5, y: 0.82 }}
+            allowOverlap
+          >
+            <View
+              accessibilityLabel={`${state.partner.name} preview location`}
+              style={styles.avatarContainer}
+            >
+              <View style={styles.partnerBadge}>
+                <Image
+                  source={require("../../../assets/couppair-dragon-icon.png")}
+                  style={styles.avatarImage}
+                />
+              </View>
+              <View
+                style={[
+                  styles.youPill,
+                  { backgroundColor: dark ? "#0F172A" : "#FFFFFF" },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.youPillText,
+                    { color: dark ? "#F8FAFC" : "#0F172A" },
+                  ]}
+                >
+                  {state.partner.name} ·{" "}
+                  {formatDistance(distanceMeters(point, partnerPoint))}
+                </Text>
+              </View>
+            </View>
+          </MarkerView>
+        ) : null}
       </MapView>
 
       {/* Snap Map Top Floating Overlay */}
@@ -707,6 +935,60 @@ function DiscoveryMap({
               </Text>
             </Pressable>
           ) : null}
+          {point ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                partnerVisible ? "Hide partner pin" : "Show partner preview pin"
+              }
+              onPress={() => {
+                const nextVisible = !partnerVisible;
+                setPartnerVisible(nextVisible);
+                if (point) {
+                  const nextPartner = nextVisible
+                    ? resolvePartnerPoint(point, state.partnerMapPreview)
+                    : null;
+                  frameUserOrCouple(point, nextPartner);
+                }
+              }}
+              style={[
+                styles.floatingActionPill,
+                {
+                  backgroundColor: partnerVisible ? "#FF4D6D" : dockSurface,
+                  borderColor: partnerVisible ? "#FF4D6D" : dockBorder,
+                  borderWidth: 1,
+                },
+              ]}
+            >
+              <Feather
+                name="users"
+                size={12}
+                color={partnerVisible ? "#FFFFFF" : "#FF4D6D"}
+              />
+              <Text
+                style={[
+                  styles.floatingActionText,
+                  { color: partnerVisible ? "#FFFFFF" : dockText },
+                ]}
+              >
+                {partnerVisible ? `${state.partner.name} On` : "Partner"}
+              </Text>
+            </Pressable>
+          ) : null}
+          {partnerPoint && point ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Meet Halfway"
+              onPress={meetHalfway}
+              style={[
+                styles.floatingActionPill,
+                { backgroundColor: "#10B981" },
+              ]}
+            >
+              <Feather name="git-merge" size={12} color="#FFFFFF" />
+              <Text style={styles.floatingActionTextLight}>Meet Halfway</Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
@@ -906,9 +1188,14 @@ export function ExploreMap() {
       </Screen>
     );
 
-  return pathname === "/map" && active ? (
-    <DiscoveryMap startNearMe={nearMe} onPrivacy={() => setPrivacy(true)} />
-  ) : null;
+  return (
+    <DiscoveryMap
+      key={nearMe ? "gps" : "browse"}
+      startNearMe={nearMe}
+      focused={pathname === "/map" && active}
+      onPrivacy={() => setPrivacy(true)}
+    />
+  );
 }
 
 const styles = StyleSheet.create({
@@ -1270,5 +1557,58 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.5,
+  },
+  savedHeartPin: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#FF4D6D",
+    borderWidth: 2.5,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 6,
+  },
+  polaroidPin: {
+    width: 48,
+    padding: 3,
+    paddingBottom: 5,
+    borderRadius: 8,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "rgba(15,23,42,0.12)",
+    alignItems: "center",
+    elevation: 6,
+    gap: 2,
+  },
+  polaroidImage: {
+    width: 40,
+    height: 34,
+    borderRadius: 5,
+  },
+  polaroidEmpty: {
+    width: 40,
+    height: 34,
+    borderRadius: 5,
+    backgroundColor: "#FFE8ED",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  polaroidCaption: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 8.5,
+    fontWeight: "700",
+    color: "#0F172A",
+    maxWidth: 42,
+  },
+  partnerBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 3,
+    borderColor: "#FF4D6D",
+    elevation: 6,
+    overflow: "hidden",
   },
 });

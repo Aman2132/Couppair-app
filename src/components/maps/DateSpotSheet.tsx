@@ -280,6 +280,9 @@ export function DateSpotSheet({
                       params: {
                         suggestedTitle: selected.name,
                         suggestedNote: `${selected.address || DATE_CATEGORIES.find((x) => x.id === selected.category)?.label}. ${selected.sourceURL ? `Source: ${selected.sourceURL}` : "Place data © OpenStreetMap contributors."}`,
+                        suggestedLat: String(selected.latitude),
+                        suggestedLng: String(selected.longitude),
+                        suggestedCategory: selected.category,
                       },
                     })
                   }
