@@ -1,4 +1,10 @@
-import React, { Component, useEffect, useState } from "react";
+import React, {
+  Component,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -10,10 +16,11 @@ import {
 } from "react-native";
 import { usePathname } from "expo-router";
 import { Feather } from "@expo/vector-icons";
-import type { DragonDesign, Mood } from "../domain/models";
+import type { CoopEmote, DragonDesign, Mood } from "../domain/models";
+import type { NestTimeOfDay } from "../domain/couples";
 import { Dragon as FlatDragon } from "./DragonFallback";
 import { Canvas } from "./three/renderer";
-import { DragonModel } from "./three/DragonModel";
+import { DragonModel, type DragonPoseHandle } from "./three/DragonModel";
 import { CaptureDragon, type CaptureRequest } from "./three/capture";
 import type { CompanionExpression } from "./three/companionExpressions";
 
@@ -49,6 +56,14 @@ export function Dragon({
   expression = "neutral",
   stageScale = 1,
   aura = false,
+  coopEmote = "idle",
+  coopSide = "left",
+  timeOfDay = "afternoon",
+  continuousAnimation = false,
+  zoomable = false,
+  reactSeq = 0,
+  onTapDragon,
+  compactControls = false,
 }: {
   design: DragonDesign;
   size?: number;
@@ -62,8 +77,43 @@ export function Dragon({
   expression?: CompanionExpression;
   stageScale?: number;
   aura?: boolean;
+  coopEmote?: CoopEmote;
+  coopSide?: "left" | "right";
+  timeOfDay?: NestTimeOfDay;
+  continuousAnimation?: boolean;
+  zoomable?: boolean;
+  reactSeq?: number;
+  onTapDragon?: () => void;
+  compactControls?: boolean;
 }) {
-  const [yaw, setYaw] = useState(-0.32);
+  const [tapSeq, setTapSeq] = useState(0);
+  const poseRef = useRef<DragonPoseHandle | null>(null);
+  const registerPose = useCallback((handle: DragonPoseHandle | null) => {
+    poseRef.current = handle;
+  }, []);
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    lastTime: number;
+    velYaw: number;
+    zoom: number;
+    baseZoom: number;
+    pinchDist: number | null;
+    moved: boolean;
+  }>({
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    lastTime: 0,
+    velYaw: 0,
+    zoom: 1,
+    baseZoom: 1,
+    pinchDist: null,
+    moved: false,
+  });
   const [systemReduced, setSystemReduced] = useState(true);
   const [foreground, setForeground] = useState(
     AppState.currentState === "active",
@@ -92,12 +142,129 @@ export function Dragon({
       </Text>
     </View>
   );
+  const handleControl = (
+    kind: "left" | "front" | "right" | "zoomOut" | "zoomIn",
+  ) => {
+    if (kind === "left") {
+      poseRef.current?.stepYaw(-Math.PI / 4);
+    } else if (kind === "right") {
+      poseRef.current?.stepYaw(Math.PI / 4);
+    } else if (kind === "front") {
+      dragRef.current.zoom = 1;
+      poseRef.current?.resetPose();
+    } else if (kind === "zoomOut") {
+      dragRef.current.zoom = Math.max(
+        0.75,
+        Number((dragRef.current.zoom - 0.18).toFixed(2)),
+      );
+      poseRef.current?.stepZoom(-0.18);
+    } else {
+      dragRef.current.zoom = Math.min(
+        1.55,
+        Number((dragRef.current.zoom + 0.18).toFixed(2)),
+      );
+      poseRef.current?.stepZoom(0.18);
+    }
+  };
+  const controlHeight = interactive ? (compactControls ? 40 : 52) : 0;
   return (
-    <View style={{ width: size, height: size + (interactive ? 52 : 0) }}>
+    <View style={{ width: size, height: size + controlHeight }}>
       <View
         accessibilityRole="image"
         accessibilityLabel={`${design.name}, a 3D ${mood.toLowerCase()} dragon with ${design.accessory}`}
         testID="dragon-3d"
+        onStartShouldSetResponder={() => interactive}
+        onMoveShouldSetResponder={() => interactive}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={(evt) => {
+          if (!interactive) return;
+          poseRef.current?.beginDrag();
+          const touches = evt.nativeEvent.touches;
+          let pinchDist: number | null = null;
+          if (zoomable && touches && touches.length >= 2) {
+            const dx = touches[0].pageX - touches[1].pageX;
+            const dy = touches[0].pageY - touches[1].pageY;
+            pinchDist = Math.hypot(dx, dy);
+          }
+          const now = Date.now();
+          dragRef.current = {
+            ...dragRef.current,
+            startX: evt.nativeEvent.pageX,
+            startY: evt.nativeEvent.pageY,
+            lastX: evt.nativeEvent.pageX,
+            lastY: evt.nativeEvent.pageY,
+            lastTime: now,
+            velYaw: 0,
+            baseZoom: dragRef.current.zoom,
+            pinchDist,
+            moved: false,
+          };
+        }}
+        onResponderMove={(evt) => {
+          if (!interactive) return;
+          const touches = evt.nativeEvent.touches;
+          if (zoomable && touches && touches.length >= 2) {
+            const dx = touches[0].pageX - touches[1].pageX;
+            const dy = touches[0].pageY - touches[1].pageY;
+            const dist = Math.hypot(dx, dy);
+            if (!dragRef.current.pinchDist) {
+              dragRef.current.pinchDist = dist;
+              dragRef.current.baseZoom = dragRef.current.zoom;
+            } else if (dist > 0) {
+              const ratio = dist / dragRef.current.pinchDist;
+              const nextZoom = Math.max(
+                0.75,
+                Math.min(1.55, dragRef.current.baseZoom * ratio),
+              );
+              dragRef.current.zoom = nextZoom;
+              poseRef.current?.setZoom(nextZoom);
+              dragRef.current.moved = true;
+            }
+            return;
+          }
+          const px = evt.nativeEvent.pageX;
+          const py = evt.nativeEvent.pageY;
+          if (
+            !dragRef.current.moved &&
+            (Math.abs(px - dragRef.current.startX) > 6 ||
+              Math.abs(py - dragRef.current.startY) > 6)
+          ) {
+            dragRef.current.moved = true;
+          }
+          const incX = px - dragRef.current.lastX;
+          const incY = py - dragRef.current.lastY;
+          const now = Date.now();
+          const dtSec = Math.max(
+            0.008,
+            (now - dragRef.current.lastTime) / 1000,
+          );
+          dragRef.current.lastX = px;
+          dragRef.current.lastY = py;
+          dragRef.current.lastTime = now;
+          if (dragRef.current.moved) {
+            const dYaw = incX * 0.013;
+            const dPitch = incY * 0.0085;
+            const instVel = dYaw / dtSec;
+            dragRef.current.velYaw =
+              dragRef.current.velYaw * 0.45 + instVel * 0.55;
+            poseRef.current?.dragBy(dYaw, dPitch, dragRef.current.velYaw);
+          }
+        }}
+        onResponderRelease={() => {
+          if (!interactive) return;
+          if (!dragRef.current.moved) {
+            poseRef.current?.endDrag(0);
+            setTapSeq((n) => n + 1);
+            onTapDragon?.();
+          } else {
+            poseRef.current?.endDrag(dragRef.current.velYaw);
+          }
+          dragRef.current.pinchDist = null;
+        }}
+        onResponderTerminate={() => {
+          poseRef.current?.endDrag(0);
+          dragRef.current.pinchDist = null;
+        }}
         style={{ width: size, height: size }}
       >
         {focused && foreground ? (
@@ -120,11 +287,19 @@ export function Dragon({
               <DragonModel
                 design={design}
                 mood={mood}
-                yaw={yaw}
+                yaw={-0.32}
+                pitch={0.04}
+                zoom={1}
                 glossy={glossy}
                 expression={expression}
                 stageScale={stageScale}
                 aura={aura}
+                coopEmote={coopEmote}
+                coopSide={coopSide}
+                timeOfDay={timeOfDay}
+                continuousAnimation={continuousAnimation}
+                reactSeq={reactSeq + tapSeq}
+                onRegisterPose={registerPose}
                 animate={animate && !reducedMotion && !systemReduced}
               />
               <CaptureDragon request={capture} />
@@ -154,37 +329,56 @@ export function Dragon({
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
-            gap: 8,
-            paddingTop: 6,
+            gap: compactControls ? 6 : 8,
+            paddingTop: compactControls ? 2 : 6,
           }}
         >
           {(
             [
               {
+                kind: "left",
                 label: "Turn left",
+                short: "",
                 icon: "rotate-ccw",
-                action: () => setYaw((v) => v - Math.PI / 4),
               },
               {
+                kind: "front",
                 label: "Front",
+                short: "Front",
                 icon: "crosshair",
-                action: () => setYaw(0),
               },
               {
+                kind: "right",
                 label: "Turn right",
+                short: "",
                 icon: "rotate-cw",
-                action: () => setYaw((v) => v + Math.PI / 4),
               },
+              ...(zoomable
+                ? ([
+                    {
+                      kind: "zoomOut",
+                      label: "Zoom out",
+                      short: "",
+                      icon: "zoom-out",
+                    },
+                    {
+                      kind: "zoomIn",
+                      label: "Zoom in",
+                      short: "",
+                      icon: "zoom-in",
+                    },
+                  ] as const)
+                : []),
             ] as const
-          ).map(({ label, icon, action }) => (
+          ).map(({ kind, label, short, icon }) => (
             <Pressable
               key={label}
               accessibilityRole="button"
               accessibilityLabel={`${label} - 3D dragon`}
-              onPress={action}
+              onPress={() => handleControl(kind)}
               style={({ pressed }) => ({
-                minHeight: 40,
-                paddingHorizontal: 13,
+                minHeight: compactControls ? 34 : 40,
+                paddingHorizontal: compactControls ? (short ? 11 : 10) : 13,
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
@@ -196,16 +390,18 @@ export function Dragon({
               })}
             >
               <Feather name={icon} size={12} color="#FFFFFF" />
-              <Text
-                style={{
-                  fontFamily: SANS_MEDIUM,
-                  fontSize: 11.5,
-                  fontWeight: "700",
-                  color: "#FFFFFF",
-                }}
-              >
-                {label}
-              </Text>
+              {!compactControls || short ? (
+                <Text
+                  style={{
+                    fontFamily: SANS_MEDIUM,
+                    fontSize: 11.5,
+                    fontWeight: "700",
+                    color: "#FFFFFF",
+                  }}
+                >
+                  {compactControls ? short : label}
+                </Text>
+              ) : null}
             </Pressable>
           ))}
         </View>

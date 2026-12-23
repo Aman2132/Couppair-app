@@ -78,6 +78,8 @@ const Context = createContext<{
   saveDoodle: (strokes: DoodleStroke[], caption: string) => void;
   createScratchCard: (title: string, hint: string, when: string) => void;
   revealScratchCard: () => void;
+  submitQuizAnswers: (picks: (0 | 1)[]) => void;
+  nextQuizRound: () => void;
   ready: boolean;
   error: string;
   retry: () => void;
@@ -382,6 +384,49 @@ export function NestProvider({ children }: React.PropsWithChildren) {
     setToast("Surprise date revealed! (+15 XP)");
   };
 
+  const submitQuizAnswers = (picks: (0 | 1)[]) => {
+    let awarded = false;
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      const active = normalized.simulation!.activeDevice;
+      const other: PersonaRole = active === "girl" ? "boy" : "girl";
+      const prevQuiz = normalized.coupleQuiz ?? { round: 0, answers: {} };
+      const nextAnswers = { ...prevQuiz.answers, [active]: picks };
+      const bothDone = Boolean(nextAnswers[active] && nextAnswers[other]);
+      const shouldReward =
+        bothDone && prevQuiz.rewardedRound !== prevQuiz.round;
+      const base = shouldReward
+        ? applyCare(normalized, "quiz", 20)
+        : normalized;
+      if (shouldReward) awarded = true;
+      return {
+        ...base,
+        coupleQuiz: {
+          ...prevQuiz,
+          answers: nextAnswers,
+          rewardedRound: shouldReward ? prevQuiz.round : prevQuiz.rewardedRound,
+        },
+      };
+    });
+    setToast(
+      awarded ? "Couple Sync complete! (+20 XP)" : "Your picks are locked in!",
+    );
+  };
+
+  const nextQuizRound = () => {
+    setState((prev) => {
+      const normalized = normalizeSimulationState(prev);
+      const prevRound = normalized.coupleQuiz?.round ?? 0;
+      return {
+        ...normalized,
+        coupleQuiz: {
+          round: prevRound + 1,
+          answers: {},
+        },
+      };
+    });
+  };
+
   const isProduction = (state.mode ?? "test") === "production";
 
   const setAppMode = (mode: AppMode) => {
@@ -421,6 +466,8 @@ export function NestProvider({ children }: React.PropsWithChildren) {
         saveDoodle,
         createScratchCard,
         revealScratchCard,
+        submitQuizAnswers,
+        nextQuizRound,
         ready,
         error,
         retry: () => {

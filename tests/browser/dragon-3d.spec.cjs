@@ -32,15 +32,31 @@ test("renders real 3D geometry, rotates, and updates every design option", async
   await expect
     .poll(async () => (await canvas.screenshot()).equals(front))
     .toBe(false);
+  const beforeZoom = await canvas.screenshot();
+  await page
+    .getByRole("button", { name: "Zoom in - 3D dragon", exact: true })
+    .click();
+  await expect
+    .poll(async () => (await canvas.screenshot()).equals(beforeZoom))
+    .toBe(false);
   await page.screenshot({
     path: "artifacts/dragon-3d-editor.png",
     fullPage: true,
   });
+  await page
+    .getByRole("button", { name: "Body studio tab", exact: true })
+    .click();
+  for (const option of ["curved", "bat", "leaf", "plain"]) {
+    await page
+      .getByRole("button", { name: option, exact: true })
+      .last()
+      .click();
+    await expect(canvas).toBeVisible();
+  }
+  await page
+    .getByRole("button", { name: "Wear studio tab", exact: true })
+    .click();
   for (const option of [
-    "curved",
-    "bat",
-    "leaf",
-    "plain",
     "crown",
     "flower",
     "glasses",
@@ -58,6 +74,9 @@ test("renders real 3D geometry, rotates, and updates every design option", async
       .click();
     await expect(canvas).toBeVisible();
   }
+  await page
+    .getByRole("button", { name: "Colors studio tab", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Front - 3D dragon", exact: true })
     .click();

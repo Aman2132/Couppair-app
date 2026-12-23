@@ -59,6 +59,12 @@ test("local consent, core flows, persistence and disconnect", async ({
   await page
     .getByRole("textbox", { name: "Dragon name", exact: true })
     .fill("Fern");
+  await page
+    .getByRole("button", { name: "Wear studio tab", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Wear studio tab", exact: true })
+    .click();
   await page.getByRole("button", { name: "crown", exact: true }).click();
   await page
     .getByRole("button", { name: "Save my dragon", exact: true })

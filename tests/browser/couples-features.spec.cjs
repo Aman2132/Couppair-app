@@ -17,8 +17,9 @@ test("daily spark reveal, dragon care, date play, doodle, and time capsule memor
     .getByRole("button", { name: "Simulate partner accepting", exact: true })
     .click();
 
-  // 1. Anniversary milestone strip & Dragon Growth Feed
+  // 1. Anniversary milestone strip, Co-op Emotes & Dragon Growth Feed
   await expect(page.getByText(/days together/)).toBeVisible();
+  await page.getByRole("button", { name: "🙌 High-Five", exact: true }).click();
   await page
     .getByRole("button", { name: "Feed berry treats to dragons", exact: true })
     .click();
@@ -80,6 +81,57 @@ test("daily spark reveal, dragon care, date play, doodle, and time capsule memor
     .click();
   await expect(page.getByText("Sealed Time Capsule")).toBeVisible();
   await expect(page.getByText("Secret note inside!")).toHaveCount(0);
+
+  // 6. Couple Sync "This or That" game on Home
+  await page.getByRole("tab", { name: /Home$/ }).click();
+  await page
+    .getByRole("button", { name: "Morning drink? ☕ Iced Coffee", exact: true })
+    .click();
+  await page
+    .getByRole("button", {
+      name: "Dream getaway? 🏖️ Sunset Beach",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("button", { name: "Night vibe? 🎬 Movie Couch", exact: true })
+    .click();
+  await page
+    .getByRole("button", {
+      name: "Lock in picks (+20 XP when both play)",
+      exact: true,
+    })
+    .click();
+  await expect(page.getByText("3/3 Matched · 100% Sync")).toBeVisible();
+
+  // 7. Detailed 3D Dragon Studio options
+  await page.getByRole("tab", { name: /Dragons$/ }).click();
+  await page
+    .getByRole("button", { name: "Care studio tab", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Care studio tab", exact: true })
+    .click();
+  await expect(page.getByText("Milestone Unlocks")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Body studio tab", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Body studio tab", exact: true })
+    .click();
+  for (const trait of [
+    "glossy",
+    "chubby",
+    "sparkle",
+    "antler",
+    "feathered",
+    "hearts",
+  ]) {
+    await page.getByRole("button", { name: trait, exact: true }).last().click();
+  }
+  await page
+    .getByRole("button", { name: "Save my dragon", exact: true })
+    .click();
 
   expect(failures).toEqual([]);
 });

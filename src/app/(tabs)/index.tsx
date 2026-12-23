@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
@@ -20,13 +20,21 @@ import { Dragon } from "../../components/Dragon";
 import { DailySparkCard } from "../../components/couples/DailySparkCard";
 import { DoodleCard } from "../../components/couples/DoodleCard";
 import { DatePlayCard } from "../../components/couples/DatePlayCard";
+import { CoupleGameCard } from "../../components/couples/CoupleGameCard";
 import { useNest } from "../../state/store";
-import { APP_NAME, MOODS, MOOD_META, Mood } from "../../domain/models";
+import {
+  APP_NAME,
+  MOODS,
+  MOOD_META,
+  type CoopEmote,
+  Mood,
+} from "../../domain/models";
 import { notificationsAllowed } from "../../domain/privacy";
 import { localDate } from "../../domain/dates";
 import {
   NEST_THEMES,
   dragonStage,
+  nestTimeOfDay,
   nextAnniversaryInfo,
 } from "../../domain/couples";
 
@@ -50,8 +58,28 @@ export default function Home() {
   } = useNest();
   const c = useColors();
   const [reaction, setReaction] = useState("");
+  const [coopEmote, setCoopEmote] = useState<CoopEmote>("idle");
+  const emoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeRole = s.simulation?.activeDevice ?? "girl";
   const partnerRole = activeRole === "girl" ? "boy" : "girl";
+
+  useEffect(() => {
+    return () => {
+      if (emoteTimer.current) clearTimeout(emoteTimer.current);
+    };
+  }, []);
+
+  const triggerCoopEmote = (
+    emote: Exclude<CoopEmote, "idle">,
+    reward = false,
+  ) => {
+    if (emoteTimer.current) clearTimeout(emoteTimer.current);
+    setCoopEmote(emote);
+    if (reward) careForDragons("pet", 5);
+    emoteTimer.current = setTimeout(() => {
+      setCoopEmote("idle");
+    }, 5500);
+  };
 
   const incomingMoments = (s.simulation?.moments ?? []).filter(
     (m) => m.from !== activeRole && !m.seen,
@@ -78,6 +106,7 @@ export default function Home() {
   };
   const stage = dragonStage(petCare.xp);
   const nestTheme = NEST_THEMES[s.nestTheme ?? "cozy"];
+  const tod = nestTimeOfDay(new Date().getHours());
 
   const simulate = () => {
     const mood: Mood =
@@ -256,7 +285,7 @@ export default function Home() {
         <Row>
           <Badge
             icon="feather"
-            label={`${nestTheme.emoji} ${nestTheme.label.toUpperCase()} NEST · ${nestTheme.accents}`}
+            label={`${nestTheme.emoji} ${nestTheme.label.toUpperCase()} · ${tod.emoji} ${tod.label.toUpperCase()}`}
             color={c.accent}
             bg={c.isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.85)"}
           />
@@ -300,7 +329,12 @@ export default function Home() {
         </Row>
 
         <View style={styles.dragonsStage}>
-          <View style={styles.dragonCol}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Nuzzle ${s.profile.dragon.name}`}
+            onPress={() => triggerCoopEmote("nuzzle", true)}
+            style={styles.dragonCol}
+          >
             <View
               style={[
                 styles.pedestal,
@@ -318,6 +352,9 @@ export default function Home() {
                 mood={s.profile.mood.mood}
                 stageScale={stage.scale}
                 aura={stage.level >= 4}
+                coopEmote={coopEmote}
+                coopSide="left"
+                timeOfDay={tod.id}
                 animate
                 reducedMotion={s.preferences.reducedMotion}
               />
@@ -332,7 +369,7 @@ export default function Home() {
                   : `${activeRole === "girl" ? "♀" : "♂"} ${s.profile.name} · You`}
               </Text>
             </View>
-          </View>
+          </Pressable>
 
           <View
             style={[
@@ -346,7 +383,12 @@ export default function Home() {
             <Text style={{ fontSize: 16 }}>💞</Text>
           </View>
 
-          <View style={styles.dragonCol}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Nuzzle ${s.partner.dragon.name}`}
+            onPress={() => triggerCoopEmote("nuzzle", true)}
+            style={styles.dragonCol}
+          >
             <View
               style={[
                 styles.pedestal,
@@ -364,6 +406,9 @@ export default function Home() {
                 mood={s.partner.mood.mood}
                 stageScale={stage.scale}
                 aura={stage.level >= 4}
+                coopEmote={coopEmote}
+                coopSide="right"
+                timeOfDay={tod.id}
                 animate
                 reducedMotion={s.preferences.reducedMotion}
               />
@@ -378,7 +423,49 @@ export default function Home() {
                   : `${partnerRole === "girl" ? "♀" : "♂"} ${s.partner.name}`}
               </Text>
             </View>
-          </View>
+          </Pressable>
+        </View>
+
+        {/* Co-op Emote Bar */}
+        <View style={styles.emoteRow}>
+          {(
+            [
+              { id: "nuzzle", label: "🤗 Nuzzle" },
+              { id: "highfive", label: "🙌 High-Five" },
+              { id: "nap", label: "🌙 Nap" },
+              { id: "dance", label: "✨ Dance" },
+            ] as const
+          ).map((item) => {
+            const active = coopEmote === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+                onPress={() => triggerCoopEmote(item.id)}
+                style={[
+                  styles.emotePill,
+                  {
+                    backgroundColor: active
+                      ? c.accent
+                      : c.isDark
+                        ? "rgba(15,23,42,0.75)"
+                        : "rgba(255,255,255,0.88)",
+                    borderColor: active ? c.accent : c.line,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.emoteText,
+                    { color: active ? "#FFFFFF" : c.text },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {/* Live Mood Dual Strip */}
@@ -638,6 +725,9 @@ export default function Home() {
       {/* Date Roulette & Scratch-Off Surprise */}
       <DatePlayCard />
 
+      {/* Playful Co-op Couple Sync Game */}
+      <CoupleGameCard />
+
       {/* Simulation Quick Actions Card (Test Mode only) */}
       {!isProduction ? (
         <Card>
@@ -855,5 +945,22 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     flex: 1,
     textAlign: "center",
+  },
+  emoteRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 6,
+  },
+  emotePill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  emoteText: {
+    fontFamily: SANS_MEDIUM,
+    fontSize: 11.5,
+    fontWeight: "700",
   },
 });

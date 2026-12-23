@@ -96,15 +96,27 @@ export const SUPPORT = [
 export type NestThemeId =
   "cozy" | "starlight" | "sakura" | "campfire" | "botanical";
 
+export type DragonFinish = "matte" | "glossy" | "pearlescent";
+export type DragonBuild = "chubby" | "balanced" | "tall";
+export type DragonSpines = "classic" | "rounded" | "crystal" | "none";
+export type CoopEmote = "idle" | "nuzzle" | "highfive" | "nap" | "dance";
+
 export interface DragonDesign {
   name: string;
   body: string;
   accent: string;
-  eyes: "bright" | "sleepy";
-  horns: "little" | "curved";
-  wings: "petal" | "bat";
-  tail: "heart" | "leaf";
-  belly: "plain" | "stars";
+  wingColor?: string;
+  hornColor?: string;
+  eyeColor?: string;
+  blushColor?: string;
+  finish?: DragonFinish;
+  spines?: DragonSpines;
+  build?: DragonBuild;
+  eyes: "bright" | "sleepy" | "sparkle" | "happy";
+  horns: "little" | "curved" | "antler" | "crystal";
+  wings: "petal" | "bat" | "feathered" | "fairy";
+  tail: "heart" | "leaf" | "star" | "fluffy";
+  belly: "plain" | "stars" | "hearts" | "stripes";
   accessory:
     | "scarf"
     | "flower"
@@ -115,6 +127,9 @@ export interface DragonDesign {
     | "beanie"
     | "headphones"
     | "shades"
+    | "bowtie"
+    | "halo"
+    | "wizard"
     | "none";
 }
 export interface MoodEntry {
@@ -168,8 +183,13 @@ export interface CareLogEntry {
   id: string;
   by: PersonaRole;
   byName: string;
-  action: "feed" | "pet" | "spark" | "date" | "doodle";
+  action: "feed" | "pet" | "spark" | "date" | "doodle" | "quiz";
   at: string;
+}
+export interface CoupleQuizState {
+  round: number;
+  answers: Partial<Record<PersonaRole, (0 | 1)[]>>;
+  rewardedRound?: number;
 }
 export interface PetCareState {
   xp: number;
@@ -254,6 +274,7 @@ export interface AppState {
   doodle?: DoodleNote;
   scratchCard?: ScratchDateCard;
   partnerMapPreview?: PartnerMapPreview;
+  coupleQuiz?: CoupleQuizState;
   simulation?: SimulationState;
   preferences: {
     mapLocationConsent?: boolean;
@@ -338,6 +359,12 @@ export function initialState(): AppState {
       fromName: "Leo",
       revealed: false,
       createdAt: now.toISOString(),
+    },
+    coupleQuiz: {
+      round: 0,
+      answers: {
+        boy: [0, 1, 0],
+      },
     },
     profile: {
       name: "",
@@ -494,6 +521,12 @@ export function normalizeSimulationState(state: AppState): AppState {
         }
       : defaultPetCare,
     dailyPrompt,
+    coupleQuiz: state.coupleQuiz ?? {
+      round: 0,
+      answers: {
+        [otherDevice]: [0, 1, 0],
+      },
+    },
     profile: {
       ...state.profile,
       role: state.profile.role ?? activeDevice,

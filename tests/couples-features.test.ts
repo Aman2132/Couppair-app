@@ -2,16 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addDaysYmd,
+  computeQuizMatch,
   coupleCameraTarget,
   daysBetweenDates,
   daysUntilUnlock,
   doodleStrokeToSvgPath,
   dragonStage,
+  dragonUnlocks,
   isTimeCapsuleLocked,
   midpointBetween,
+  nestTimeOfDay,
   nextAnniversaryInfo,
   pickRouletteDate,
   promptForDate,
+  quizRoundQuestions,
+  randomizeDragonDesign,
 } from "../src/domain/couples.ts";
 import type { Place } from "../src/domain/models.ts";
 
@@ -135,4 +140,36 @@ test("coupleCameraTarget zooms to user alone, frames nearby partner at max fit z
   assert.deepEqual(tooFar.centerCoordinate, [user.longitude, user.latitude]);
   assert.equal(tooFar.zoomLevel, 16.3);
   assert.equal(tooFar.pitch, 58);
+});
+
+test("nestTimeOfDay, dragonUnlocks, Couple Sync quiz, and randomizer work as expected", () => {
+  assert.equal(nestTimeOfDay(8).id, "morning");
+  assert.equal(nestTimeOfDay(14).id, "afternoon");
+  assert.equal(nestTimeOfDay(19).id, "evening");
+  assert.equal(nestTimeOfDay(23).id, "night");
+
+  const locked = dragonUnlocks(10, 1, 1);
+  assert.equal(locked.bowtie, false);
+  assert.equal(locked.halo, false);
+  assert.equal(locked.wizard, false);
+  assert.equal(locked.pearlescent, false);
+
+  const unlocked = dragonUnlocks(160, 4, 3);
+  assert.equal(unlocked.bowtie, true);
+  assert.equal(unlocked.halo, true);
+  assert.equal(unlocked.wizard, true);
+  assert.equal(unlocked.pearlescent, true);
+
+  assert.equal(quizRoundQuestions(0).length, 3);
+  const fullSync = computeQuizMatch([0, 1, 0], [0, 1, 0]);
+  assert.equal(fullSync.matches, 3);
+  assert.equal(fullSync.percent, 100);
+  const partial = computeQuizMatch([0, 1, 0], [0, 0, 1]);
+  assert.equal(partial.matches, 1);
+  assert.equal(partial.percent, 33);
+
+  const rolled = randomizeDragonDesign("Nova", locked, 42);
+  assert.equal(rolled.name, "Nova");
+  assert.notEqual(rolled.finish, "pearlescent");
+  assert.ok(!["bowtie", "halo", "wizard"].includes(rolled.accessory));
 });

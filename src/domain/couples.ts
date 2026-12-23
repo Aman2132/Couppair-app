@@ -1,4 +1,4 @@
-import type { NestThemeId, Place } from "./models.ts";
+import type { DragonDesign, NestThemeId, Place } from "./models.ts";
 import { distanceMeters } from "./dateSpots.ts";
 
 export const DAILY_PROMPTS: readonly string[] = [
@@ -387,4 +387,246 @@ export function doodleStrokeToSvgPath(points: [number, number][]): string {
       ([x, y], i) => `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`,
     )
     .join(" ");
+}
+
+export type NestTimeOfDay = "morning" | "afternoon" | "evening" | "night";
+
+export function nestTimeOfDay(hour: number): {
+  id: NestTimeOfDay;
+  label: string;
+  emoji: string;
+  keyColor: string;
+  ambientIntensity: number;
+} {
+  const h = ((Math.floor(hour) % 24) + 24) % 24;
+  if (h >= 6 && h < 12) {
+    return {
+      id: "morning",
+      label: "Morning Sun",
+      emoji: "🌤️",
+      keyColor: "#FFF5E0",
+      ambientIntensity: 0.9,
+    };
+  }
+  if (h >= 12 && h < 17) {
+    return {
+      id: "afternoon",
+      label: "Daylight",
+      emoji: "☀️",
+      keyColor: "#FFFDF7",
+      ambientIntensity: 0.85,
+    };
+  }
+  if (h >= 17 && h < 21) {
+    return {
+      id: "evening",
+      label: "Golden Hour",
+      emoji: "🌅",
+      keyColor: "#FFD7BA",
+      ambientIntensity: 0.8,
+    };
+  }
+  return {
+    id: "night",
+    label: "Starry Night",
+    emoji: "🌙",
+    keyColor: "#CFE2FF",
+    ambientIntensity: 0.72,
+  };
+}
+
+export interface DragonUnlockInfo {
+  bowtie: boolean;
+  halo: boolean;
+  wizard: boolean;
+  pearlescent: boolean;
+  requirements: {
+    bowtie: string;
+    halo: string;
+    wizard: string;
+    pearlescent: string;
+  };
+}
+
+export function dragonUnlocks(
+  xp: number,
+  streak: number,
+  memoriesCount: number,
+): DragonUnlockInfo {
+  return {
+    bowtie: xp >= 30 || memoriesCount >= 2,
+    halo: xp >= 50,
+    wizard: xp >= 150,
+    pearlescent: streak >= 3,
+    requirements: {
+      bowtie: "Unlock at 30 XP or 2 memories",
+      halo: "Unlock at Lv.2 Sprout (50 XP)",
+      wizard: "Unlock at Lv.3 Cloudwing (150 XP)",
+      pearlescent: "Unlock with a 3-day care streak",
+    },
+  };
+}
+
+export interface QuizPair {
+  prompt: string;
+  left: string;
+  right: string;
+}
+
+export const COUPLE_QUIZ_ROUNDS: readonly (readonly [
+  QuizPair,
+  QuizPair,
+  QuizPair,
+])[] = [
+  [
+    {
+      prompt: "Morning drink?",
+      left: "☕ Iced Coffee",
+      right: "🍵 Matcha Latte",
+    },
+    {
+      prompt: "Dream getaway?",
+      left: "🏔️ Cozy Cabin",
+      right: "🏖️ Sunset Beach",
+    },
+    { prompt: "Night vibe?", left: "🎬 Movie Couch", right: "🌃 Late Walk" },
+  ],
+  [
+    {
+      prompt: "Sunday breakfast?",
+      left: "🥞 Pancakes",
+      right: "🥐 Croissants",
+    },
+    {
+      prompt: "Rainy day?",
+      left: "🧩 Board Games",
+      right: "📚 Bookstore Trip",
+    },
+    { prompt: "Sweet treat?", left: "🍦 Gelato", right: "🍫 Warm Brownie" },
+  ],
+  [
+    { prompt: "Date pace?", left: "✨ Spontaneous", right: "📅 Planned Out" },
+    { prompt: "Music mood?", left: "🎧 Chill Lo-Fi", right: "🎤 Sing-Along" },
+    { prompt: "Cozy pet?", left: "🐉 Tiny Dragon", right: "🐱 Sleepy Cat" },
+  ],
+  [
+    {
+      prompt: "Dinner pick?",
+      left: "🍜 Hot Ramen",
+      right: "🍕 Woodfire Pizza",
+    },
+    { prompt: "Season?", left: "🌸 Spring Bloom", right: "🍂 Crisp Autumn" },
+    { prompt: "Surprise?", left: "💌 Love Note", right: "🎁 Mystery Date" },
+  ],
+];
+
+export function quizRoundQuestions(round: number) {
+  const idx =
+    ((Math.floor(round) % COUPLE_QUIZ_ROUNDS.length) +
+      COUPLE_QUIZ_ROUNDS.length) %
+    COUPLE_QUIZ_ROUNDS.length;
+  return COUPLE_QUIZ_ROUNDS[idx];
+}
+
+export function computeQuizMatch(
+  a: readonly (0 | 1)[],
+  b: readonly (0 | 1)[],
+): { matches: number; total: number; percent: number; badge: string } {
+  const total = Math.min(a.length, b.length);
+  if (total === 0) {
+    return { matches: 0, total: 0, percent: 0, badge: "Play to see!" };
+  }
+  let matches = 0;
+  for (let i = 0; i < total; i++) {
+    if (a[i] === b[i]) matches += 1;
+  }
+  const percent = Math.round((matches / total) * 100);
+  const badge =
+    percent === 100
+      ? "Twin Flames 💞"
+      : percent >= 67
+        ? "In Sync ✨"
+        : "Cute Contrast 🌈";
+  return { matches, total, percent, badge };
+}
+
+const RANDOM_BODY_TONES = [
+  "#8FB996",
+  "#E8998D",
+  "#7FAEDB",
+  "#B497D6",
+  "#E6B86A",
+  "#DF8BA7",
+  "#68B8B2",
+] as const;
+
+const RANDOM_ACCENT_TONES = [
+  "#F3DFB2",
+  "#FBE0B4",
+  "#FFD6E0",
+  "#D8F3DC",
+  "#DBEAFE",
+  "#EDE9FE",
+] as const;
+
+const RANDOM_EYE_TONES = [
+  "#293B30",
+  "#2563EB",
+  "#7C3AED",
+  "#D97706",
+  "#E11D48",
+  "#0D9488",
+] as const;
+
+export function randomizeDragonDesign(
+  currentName: string,
+  unlocks: DragonUnlockInfo,
+  seed = Date.now(),
+): DragonDesign {
+  const pick = <T>(arr: readonly T[], salt: number): T =>
+    arr[Math.abs(Math.floor(seed + salt * 37)) % arr.length];
+
+  const eyes = ["bright", "sleepy", "sparkle", "happy"] as const;
+  const horns = ["little", "curved", "antler", "crystal"] as const;
+  const wings = ["petal", "bat", "feathered", "fairy"] as const;
+  const tails = ["heart", "leaf", "star", "fluffy"] as const;
+  const bellies = ["plain", "stars", "hearts", "stripes"] as const;
+  const spines = ["classic", "rounded", "crystal", "none"] as const;
+  const builds = ["chubby", "balanced", "tall"] as const;
+  const finishes = unlocks.pearlescent
+    ? (["matte", "glossy", "pearlescent"] as const)
+    : (["matte", "glossy"] as const);
+  const accessories = [
+    "scarf",
+    "flower",
+    "crown",
+    "glasses",
+    "bag",
+    "stars",
+    "beanie",
+    "headphones",
+    "shades",
+    ...(unlocks.bowtie ? (["bowtie"] as const) : []),
+    ...(unlocks.halo ? (["halo"] as const) : []),
+    ...(unlocks.wizard ? (["wizard"] as const) : []),
+  ] as const;
+
+  return {
+    name: currentName,
+    body: pick(RANDOM_BODY_TONES, 1),
+    accent: pick(RANDOM_ACCENT_TONES, 2),
+    wingColor: pick(RANDOM_ACCENT_TONES, 3),
+    hornColor: pick(RANDOM_ACCENT_TONES, 4),
+    eyeColor: pick(RANDOM_EYE_TONES, 5),
+    blushColor: "#E696A2",
+    finish: pick(finishes, 6),
+    spines: pick(spines, 7),
+    build: pick(builds, 8),
+    eyes: pick(eyes, 9),
+    horns: pick(horns, 10),
+    wings: pick(wings, 11),
+    tail: pick(tails, 12),
+    belly: pick(bellies, 13),
+    accessory: pick(accessories, 14),
+  };
 }

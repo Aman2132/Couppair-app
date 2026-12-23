@@ -7,14 +7,20 @@ import React, {
 } from "react";
 import { CatmullRomCurve3, DoubleSide, Group, Shape, Vector3 } from "three";
 import { useFrame, useThree } from "./renderer";
-import type { DragonDesign, Mood } from "../../domain/models";
+import type {
+  CoopEmote,
+  DragonDesign,
+  DragonFinish,
+  Mood,
+} from "../../domain/models";
+import type { NestTimeOfDay } from "../../domain/couples";
 import {
   COMPANION_EXPRESSIONS,
   expressionGroupName,
   type CompanionExpression,
 } from "./companionExpressions";
 type Point = [number, number, number];
-const CompanionFinish = createContext(false);
+const CompanionFinish = createContext<DragonFinish>("matte");
 function Surface({
   color,
   roughness = 0.75,
@@ -30,9 +36,24 @@ function Surface({
   glossMetalness?: number;
   doubleSided?: boolean;
 }) {
-  const glossy = useContext(CompanionFinish);
+  const finish = useContext(CompanionFinish);
   const side = doubleSided ? DoubleSide : undefined;
-  return glossy ? (
+  if (finish === "pearlescent") {
+    return (
+      <meshPhysicalMaterial
+        color={color}
+        side={side}
+        roughness={0.18}
+        metalness={0.28}
+        clearcoat={1}
+        clearcoatRoughness={0.08}
+        iridescence={0.85}
+        iridescenceIOR={1.4}
+        reflectivity={1}
+      />
+    );
+  }
+  return finish === "glossy" ? (
     <meshPhysicalMaterial
       color={color}
       side={side}
@@ -178,12 +199,24 @@ function Heart({
   );
 }
 function Wing({ side, design: d }: { side: number; design: DragonDesign }) {
+  const wingTint = d.wingColor || d.accent;
   const shape = useMemo(() => {
     const s = new Shape();
     s.moveTo(0, 0);
     if (d.wings === "petal") {
       s.bezierCurveTo(0.15, 0.5, 1, 1.7, 1.2, 1.35);
       s.bezierCurveTo(1.65, 0.65, 0.85, -0.15, 0, 0);
+    } else if (d.wings === "feathered") {
+      s.bezierCurveTo(0.2, 0.75, 0.9, 1.55, 1.35, 1.45);
+      s.quadraticCurveTo(1.45, 1.05, 1.15, 0.9);
+      s.quadraticCurveTo(1.38, 0.58, 1.02, 0.45);
+      s.quadraticCurveTo(1.16, 0.15, 0.72, 0.08);
+      s.quadraticCurveTo(0.35, -0.08, 0, 0);
+    } else if (d.wings === "fairy") {
+      s.bezierCurveTo(0.15, 0.7, 0.85, 1.7, 1.28, 1.4);
+      s.bezierCurveTo(1.55, 1.1, 1.15, 0.55, 0.85, 0.48);
+      s.bezierCurveTo(1.22, 0.25, 1.05, -0.32, 0.52, -0.25);
+      s.quadraticCurveTo(0.22, -0.12, 0, 0);
     } else {
       s.lineTo(1.25, 1.5);
       s.quadraticCurveTo(1.05, 0.65, 1.4, 0.05);
@@ -222,7 +255,7 @@ function Wing({ side, design: d }: { side: number; design: DragonDesign }) {
       <mesh position={[0.03, 0.04, 0.13]} scale={0.81}>
         <shapeGeometry args={[shape]} />
         <Surface
-          color={d.accent}
+          color={wingTint}
           doubleSided
           roughness={0.85}
           glossRoughness={0.15}
@@ -455,6 +488,48 @@ function Accessories({ design: d }: { design: DragonDesign }) {
           />
         </>
       )}
+      {d.accessory === "bowtie" && (
+        <group position={[0, 1.33, 0.52]}>
+          <mesh position={[-0.16, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
+            <coneGeometry args={[0.13, 0.28, 16]} />
+            <Surface color="#E11D48" roughness={0.55} glossRoughness={0.12} />
+          </mesh>
+          <mesh position={[0.16, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <coneGeometry args={[0.13, 0.28, 16]} />
+            <Surface color="#E11D48" roughness={0.55} glossRoughness={0.12} />
+          </mesh>
+          <Ball
+            at={[0, 0, 0.03]}
+            scale={[0.075, 0.075, 0.065]}
+            color="#FB7185"
+          />
+        </group>
+      )}
+      {d.accessory === "halo" && (
+        <mesh position={[0, 3.22, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.52, 0.055, 14, 42]} />
+          <Surface
+            color="#FCD34D"
+            roughness={0.22}
+            metalness={0.45}
+            glossRoughness={0.06}
+            glossMetalness={0.35}
+          />
+        </mesh>
+      )}
+      {d.accessory === "wizard" && (
+        <group position={[0, 2.78, 0.02]} rotation={[-0.08, 0, 0.06]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]} scale={[1, 0.9, 0.35]}>
+            <torusGeometry args={[0.76, 0.14, 12, 36]} />
+            <Surface color="#4C1D95" roughness={0.7} glossRoughness={0.14} />
+          </mesh>
+          <mesh position={[0, 0.42, 0]}>
+            <coneGeometry args={[0.56, 0.95, 28]} />
+            <Surface color="#5B21B6" roughness={0.68} glossRoughness={0.14} />
+          </mesh>
+          <Star at={[0, 0.34, 0.44]} size={0.1} color="#FDE047" />
+        </group>
+      )}
     </>
   );
 }
@@ -463,28 +538,42 @@ function Face({
   sleepy,
   sad,
   mood,
+  eyeStyle = "bright",
+  eyeColor,
+  blushColor,
 }: {
   expression?: CompanionExpression;
   sleepy: boolean;
   sad: boolean;
   mood: Mood;
+  eyeStyle?: DragonDesign["eyes"];
+  eyeColor?: string;
+  blushColor?: string;
 }) {
-  const happy = expression === "happy";
+  const happy =
+    expression === "happy" ||
+    (expression === "neutral" && eyeStyle === "happy");
   const winkMode = expression === "wink";
   const surprised = expression === "surprised";
+  const sparkle = eyeStyle === "sparkle" && expression === "neutral";
+  const irisColor = eyeColor || "#293B30";
+  const customBlush = blushColor === "none" ? null : blushColor;
   return (
     <>
       {[-1, 1].map((side) => {
         const wink = winkMode && side === -1;
         const closed = happy || wink || (expression === "neutral" && sleepy);
         const rosy = happy || wink;
+        const cheekTint = customBlush || (rosy ? "#E696A2" : "#D89A90");
         return (
           <group key={side}>
-            <Ball
-              at={[side * 0.58, 1.97, 0.48]}
-              scale={[rosy ? 0.175 : 0.14, rosy ? 0.095 : 0.085, 0.045]}
-              color={rosy ? "#E696A2" : "#D89A90"}
-            />
+            {cheekTint ? (
+              <Ball
+                at={[side * 0.58, 1.97, 0.48]}
+                scale={[rosy ? 0.175 : 0.14, rosy ? 0.095 : 0.085, 0.045]}
+                color={cheekTint}
+              />
+            ) : null}
             {closed ? (
               <Stroke
                 points={[
@@ -509,7 +598,7 @@ function Face({
                     surprised ? 0.1 : 0.135,
                     0.045,
                   ]}
-                  color="#293B30"
+                  color={irisColor}
                   shiny
                 />
                 <Ball
@@ -518,6 +607,14 @@ function Face({
                   color="#FFFFFF"
                   shiny
                 />
+                {sparkle ? (
+                  <Ball
+                    at={[side * 0.36 + 0.03, 2.12, 0.654]}
+                    scale={[0.022, 0.022, 0.018]}
+                    color="#FFFFFF"
+                    shiny
+                  />
+                ) : null}
               </>
             )}
             <Ball
@@ -591,55 +688,294 @@ function Face({
   );
 }
 
+export interface DragonPoseHandle {
+  beginDrag: () => void;
+  dragBy: (dYaw: number, dPitch: number, velocityYaw?: number) => void;
+  endDrag: (releaseVelocityYaw?: number) => void;
+  setZoom: (nextZoom: number) => void;
+  stepYaw: (deltaYaw: number) => void;
+  stepZoom: (deltaZoom: number) => void;
+  resetPose: () => void;
+}
+
 export function DragonModel({
   design: d,
   mood,
   yaw,
+  pitch = 0,
+  zoom = 1,
   animate,
+  continuousAnimation = false,
+  reactSeq = 0,
   glossy = false,
   expression = "neutral",
   stageScale = 1,
   aura = false,
+  coopEmote = "idle",
+  coopSide = "left",
+  timeOfDay = "afternoon",
+  onRegisterPose,
 }: {
   design: DragonDesign;
   mood: Mood;
   yaw: number;
+  pitch?: number;
+  zoom?: number;
   animate: boolean;
+  continuousAnimation?: boolean;
+  reactSeq?: number;
   glossy?: boolean;
   expression?: CompanionExpression;
   stageScale?: number;
   aura?: boolean;
+  coopEmote?: CoopEmote;
+  coopSide?: "left" | "right";
+  timeOfDay?: NestTimeOfDay;
+  onRegisterPose?: (handle: DragonPoseHandle | null) => void;
 }) {
   const root = useRef<Group>(null);
   const leftWing = useRef<Group>(null);
   const rightWing = useRef<Group>(null);
   const elapsed = useRef(0);
+  const reactElapsed = useRef(1);
+  const targetYaw = useRef(yaw);
+  const currentYaw = useRef(yaw);
+  const targetPitch = useRef(pitch);
+  const currentPitch = useRef(pitch);
+  const targetZoom = useRef(zoom);
+  const currentZoom = useRef(zoom);
+  const velocityYaw = useRef(0);
+  const dragging = useRef(false);
   const { invalidate } = useThree();
+  const finish: DragonFinish = glossy ? "glossy" : (d.finish ?? "matte");
+  const hornTint = d.hornColor || d.accent;
+  const spineStyle = d.spines ?? "classic";
+  const buildScale: Point =
+    d.build === "chubby"
+      ? [stageScale * 1.08, stageScale * 0.94, stageScale * 1.08]
+      : d.build === "tall"
+        ? [stageScale * 0.93, stageScale * 1.08, stageScale * 0.94]
+        : [stageScale, stageScale, stageScale];
+  const ambientLevel =
+    timeOfDay === "night"
+      ? 0.7
+      : timeOfDay === "evening"
+        ? 0.78
+        : timeOfDay === "morning"
+          ? 0.88
+          : 0.82;
+  const keyColor =
+    timeOfDay === "night"
+      ? "#DCEBFF"
+      : timeOfDay === "evening"
+        ? "#FFE1C6"
+        : "#FFF4DE";
+
   useEffect(() => {
     elapsed.current = 0;
     invalidate();
-  }, [animate, mood, d, yaw, glossy, expression, stageScale, aura, invalidate]);
+  }, [
+    animate,
+    continuousAnimation,
+    mood,
+    d,
+    glossy,
+    expression,
+    stageScale,
+    aura,
+    coopEmote,
+    coopSide,
+    timeOfDay,
+    invalidate,
+  ]);
+  useEffect(() => {
+    targetYaw.current = yaw;
+    targetPitch.current = Math.max(-0.38, Math.min(0.45, pitch));
+    targetZoom.current = Math.max(0.75, Math.min(1.55, zoom));
+    invalidate();
+  }, [yaw, pitch, zoom, invalidate]);
+  useEffect(() => {
+    if (!onRegisterPose) return;
+    onRegisterPose({
+      beginDrag: () => {
+        dragging.current = true;
+        velocityYaw.current = 0;
+      },
+      dragBy: (dYaw, dPitch, vel) => {
+        targetYaw.current += dYaw;
+        targetPitch.current = Math.max(
+          -0.38,
+          Math.min(0.45, targetPitch.current + dPitch),
+        );
+        if (typeof vel === "number" && Number.isFinite(vel)) {
+          velocityYaw.current = vel;
+        }
+        invalidate();
+      },
+      endDrag: (releaseVel) => {
+        dragging.current = false;
+        if (typeof releaseVel === "number" && Number.isFinite(releaseVel)) {
+          velocityYaw.current = Math.max(-8, Math.min(8, releaseVel));
+        }
+        invalidate();
+      },
+      setZoom: (next) => {
+        targetZoom.current = Math.max(0.75, Math.min(1.55, next));
+        invalidate();
+      },
+      stepYaw: (deltaYaw) => {
+        velocityYaw.current = 0;
+        targetYaw.current += deltaYaw;
+        invalidate();
+      },
+      stepZoom: (deltaZoom) => {
+        targetZoom.current = Math.max(
+          0.75,
+          Math.min(1.55, Number((targetZoom.current + deltaZoom).toFixed(2))),
+        );
+        invalidate();
+      },
+      resetPose: () => {
+        velocityYaw.current = 0;
+        targetYaw.current = 0;
+        targetPitch.current = 0.04;
+        targetZoom.current = 1;
+        invalidate();
+      },
+    });
+    return () => onRegisterPose(null);
+  }, [onRegisterPose, invalidate]);
+  useEffect(() => {
+    if (reactSeq > 0) {
+      reactElapsed.current = 0;
+      invalidate();
+    }
+  }, [reactSeq, invalidate]);
   useFrame((_, delta) => {
     if (!root.current) return;
-    elapsed.current += Math.min(delta, 0.05);
-    const moving = animate && elapsed.current < 5.8;
-    const wave = moving ? Math.sin(elapsed.current * 2.3) : 0;
-    root.current.position.y = wave * 0.045;
-    root.current.rotation.y = yaw + wave * 0.035;
-    if (leftWing.current) leftWing.current.rotation.y = wave * 0.08;
-    if (rightWing.current) rightWing.current.rotation.y = -wave * 0.08;
+    const dt = Math.min(delta, 0.05);
+    elapsed.current += dt;
+    if (reactElapsed.current < 1) {
+      reactElapsed.current = Math.min(1, reactElapsed.current + dt);
+    }
+
+    if (!dragging.current && Math.abs(velocityYaw.current) > 0.004) {
+      targetYaw.current += velocityYaw.current * dt;
+      velocityYaw.current *= Math.exp(-5.2 * dt);
+    } else if (!dragging.current) {
+      velocityYaw.current = 0;
+    }
+
+    const rotLerp = 1 - Math.exp(-(dragging.current ? 22 : 12) * dt);
+    const zoomLerp = 1 - Math.exp(-12 * dt);
+    currentYaw.current += (targetYaw.current - currentYaw.current) * rotLerp;
+    currentPitch.current +=
+      (targetPitch.current - currentPitch.current) * rotLerp;
+    currentZoom.current +=
+      (targetZoom.current - currentZoom.current) * zoomLerp;
+
+    const hasEmote = coopEmote !== "idle";
+    const reacting = reactElapsed.current < 0.55;
+    const poseMoving =
+      dragging.current ||
+      Math.abs(velocityYaw.current) > 0.004 ||
+      Math.abs(targetYaw.current - currentYaw.current) > 0.001 ||
+      Math.abs(targetPitch.current - currentPitch.current) > 0.001 ||
+      Math.abs(targetZoom.current - currentZoom.current) > 0.002;
+
+    const baseMoving =
+      (continuousAnimation && animate) ||
+      (animate && elapsed.current < 5.8) ||
+      (hasEmote && elapsed.current < 5.8);
+    const moving = baseMoving || reacting || poseMoving;
+
+    const t = elapsed.current;
+    const dir = coopSide === "left" ? 1 : -1;
+    const reactProgress = reacting ? reactElapsed.current / 0.55 : 0;
+    const reactHop = reacting ? Math.sin(reactProgress * Math.PI) * 0.24 : 0;
+    const reactSquash = reacting
+      ? 1 + Math.sin(reactProgress * Math.PI * 2) * 0.07
+      : 1;
+    const reactWing = reacting
+      ? Math.sin(reactProgress * Math.PI * 4) * 0.28
+      : 0;
+
+    root.current.rotation.x = currentPitch.current;
+    const zScale = currentZoom.current;
+    root.current.scale.set(
+      buildScale[0] * zScale * (2 - reactSquash),
+      buildScale[1] * zScale * reactSquash,
+      buildScale[2] * zScale * (2 - reactSquash),
+    );
+
+    const activeYaw = currentYaw.current;
+
+    if (coopEmote === "nuzzle" && baseMoving) {
+      const nuzzle = Math.sin(t * 4.2);
+      root.current.position.x = dir * 0.22 * Math.abs(nuzzle);
+      root.current.position.y = Math.abs(nuzzle) * 0.07 + reactHop;
+      root.current.rotation.y = activeYaw + dir * 0.34;
+      root.current.rotation.z = -dir * 0.14 * Math.abs(nuzzle);
+      if (leftWing.current)
+        leftWing.current.rotation.y = nuzzle * 0.16 + reactWing;
+      if (rightWing.current)
+        rightWing.current.rotation.y = -nuzzle * 0.16 - reactWing;
+    } else if (coopEmote === "highfive" && baseMoving) {
+      const hop = Math.abs(Math.sin(t * 5.6));
+      root.current.position.x = dir * 0.12 * hop;
+      root.current.position.y = hop * 0.28 + reactHop;
+      root.current.rotation.y = activeYaw + dir * 0.18;
+      root.current.rotation.z = -dir * 0.1 * hop;
+      if (leftWing.current)
+        leftWing.current.rotation.y = Math.sin(t * 10) * 0.25 + reactWing;
+      if (rightWing.current)
+        rightWing.current.rotation.y = -Math.sin(t * 10) * 0.25 - reactWing;
+    } else if (coopEmote === "dance" && baseMoving) {
+      const beat = Math.sin(t * 6.4);
+      root.current.position.x = beat * 0.12;
+      root.current.position.y = Math.abs(beat) * 0.14 + reactHop;
+      root.current.rotation.y = activeYaw + beat * 0.26;
+      root.current.rotation.z = -beat * 0.12;
+      if (leftWing.current)
+        leftWing.current.rotation.y = beat * 0.22 + reactWing;
+      if (rightWing.current)
+        rightWing.current.rotation.y = -beat * 0.22 - reactWing;
+    } else if (coopEmote === "nap" && baseMoving) {
+      const breath = Math.sin(t * 1.4);
+      root.current.position.x = 0;
+      root.current.position.y = -0.06 + breath * 0.02 + reactHop;
+      root.current.rotation.y = activeYaw;
+      root.current.rotation.z = dir * 0.06;
+      if (leftWing.current) leftWing.current.rotation.y = 0.02 + reactWing;
+      if (rightWing.current) rightWing.current.rotation.y = -0.02 - reactWing;
+    } else {
+      const wave = baseMoving ? Math.sin(t * 2.3) : 0;
+      const sway =
+        continuousAnimation && baseMoving ? Math.sin(t * 1.15) * 0.06 : 0;
+      root.current.position.x = 0;
+      root.current.position.y = wave * 0.048 + reactHop;
+      root.current.rotation.y = activeYaw + wave * 0.04 + sway;
+      root.current.rotation.z =
+        continuousAnimation && baseMoving ? Math.sin(t * 1.7) * 0.025 : 0;
+      if (leftWing.current)
+        leftWing.current.rotation.y = wave * 0.1 + reactWing;
+      if (rightWing.current)
+        rightWing.current.rotation.y = -wave * 0.1 - reactWing;
+    }
     if (moving) invalidate();
   });
   const sleepy =
-    d.eyes === "sleepy" || ["Tired", "Sad", "Need space"].includes(mood);
+    coopEmote === "nap" ||
+    d.eyes === "sleepy" ||
+    ["Tired", "Sad", "Need space"].includes(mood);
   const sad = mood === "Sad" || mood === "Stressed";
   return (
-    <CompanionFinish.Provider value={glossy}>
-      <ambientLight intensity={0.8} />
+    <CompanionFinish.Provider value={finish}>
+      <ambientLight intensity={ambientLevel} />
       <hemisphereLight args={["#FFF6E6", "#627566", 1.8]} />
-      <directionalLight position={[-3, 5, 6]} intensity={3} color="#FFF4DE" />
+      <directionalLight position={[-3, 5, 6]} intensity={3} color={keyColor} />
       <directionalLight position={[4, 2, -4]} intensity={2.2} color="#D5E6F2" />
-      {glossy && (
+      {finish !== "matte" && (
         <>
           <directionalLight
             position={[1.8, 4.2, 5.5]}
@@ -666,11 +1002,7 @@ export function DragonModel({
           depthWrite={false}
         />
       </mesh>
-      <group
-        ref={root}
-        rotation={[0, yaw, 0]}
-        scale={[stageScale, stageScale, stageScale]}
-      >
+      <group ref={root} scale={buildScale}>
         <group ref={leftWing}>
           <Wing side={-1} design={d} />
         </group>
@@ -689,6 +1021,22 @@ export function DragonModel({
         />
         {d.tail === "heart" ? (
           <Heart at={[1.55, 0.88, -0.26]} color={d.accent} />
+        ) : d.tail === "star" ? (
+          <Star at={[1.56, 0.9, -0.25]} size={0.22} color={d.accent} />
+        ) : d.tail === "fluffy" ? (
+          <group position={[1.56, 0.88, -0.25]}>
+            <Ball at={[0, 0, 0]} scale={[0.24, 0.24, 0.22]} color={d.accent} />
+            <Ball
+              at={[-0.14, 0.12, 0.04]}
+              scale={[0.16, 0.16, 0.15]}
+              color={d.accent}
+            />
+            <Ball
+              at={[0.14, 0.1, -0.02]}
+              scale={[0.15, 0.15, 0.14]}
+              color={d.accent}
+            />
+          </group>
         ) : (
           <Ball
             at={[1.56, 0.88, -0.24]}
@@ -707,6 +1055,32 @@ export function DragonModel({
             <Star at={[0.02, 0.82, 0.56]} size={0.14} color="#FFF1CB" />
             <Star at={[-0.15, 0.5, 0.55]} size={0.075} color="#FFF1CB" />
             <Star at={[0.18, 0.38, 0.51]} size={0.055} color="#FFF1CB" />
+          </>
+        )}
+        {d.belly === "hearts" && (
+          <>
+            <Heart at={[0, 0.82, 0.54]} size={0.14} color="#FDA4AF" />
+            <Heart at={[-0.16, 0.52, 0.52]} size={0.08} color="#FDA4AF" />
+            <Heart at={[0.16, 0.42, 0.5]} size={0.065} color="#FDA4AF" />
+          </>
+        )}
+        {d.belly === "stripes" && (
+          <>
+            <Ball
+              at={[0, 0.9, 0.48]}
+              scale={[0.32, 0.045, 0.11]}
+              color={d.body}
+            />
+            <Ball
+              at={[0, 0.68, 0.51]}
+              scale={[0.36, 0.045, 0.11]}
+              color={d.body}
+            />
+            <Ball
+              at={[0, 0.46, 0.49]}
+              scale={[0.31, 0.045, 0.11]}
+              color={d.body}
+            />
           </>
         )}
         {[-1, 1].map((side) => (
@@ -747,11 +1121,45 @@ export function DragonModel({
               >
                 <coneGeometry args={[0.15, 0.54, 24]} />
                 <Surface
-                  color={d.accent}
+                  color={hornTint}
                   roughness={0.65}
                   glossRoughness={0.11}
                 />
               </mesh>
+            ) : d.horns === "crystal" ? (
+              <mesh
+                position={[side * 0.48, 2.82, -0.04]}
+                rotation={[0, 0, -side * 0.2]}
+                scale={[0.16, 0.36, 0.16]}
+              >
+                <octahedronGeometry args={[1, 0]} />
+                <Surface
+                  color={hornTint}
+                  roughness={0.22}
+                  metalness={0.2}
+                  glossRoughness={0.05}
+                />
+              </mesh>
+            ) : d.horns === "antler" ? (
+              <>
+                <Stroke
+                  points={[
+                    [side * 0.46, 2.6, -0.06],
+                    [side * 0.65, 2.95, -0.12],
+                    [side * 0.74, 3.24, -0.06],
+                  ]}
+                  radius={0.075}
+                  color={hornTint}
+                />
+                <Stroke
+                  points={[
+                    [side * 0.63, 2.92, -0.1],
+                    [side * 0.44, 3.12, 0.02],
+                  ]}
+                  radius={0.052}
+                  color={hornTint}
+                />
+              </>
             ) : (
               <Stroke
                 points={[
@@ -761,7 +1169,7 @@ export function DragonModel({
                   [side * 0.54, 3.15, 0],
                 ]}
                 radius={0.105}
-                color={d.accent}
+                color={hornTint}
               />
             )}
           </group>
@@ -780,22 +1188,66 @@ export function DragonModel({
               name={expressionGroupName(face)}
               visible={expression === face}
             >
-              <Face expression={face} sleepy={sleepy} sad={sad} mood={mood} />
+              <Face
+                expression={face}
+                sleepy={sleepy}
+                sad={sad}
+                mood={mood}
+                eyeStyle={d.eyes}
+                eyeColor={d.eyeColor}
+                blushColor={d.blushColor}
+              />
             </group>
           ))
         ) : (
-          <Face sleepy={sleepy} sad={sad} mood={mood} />
+          <Face
+            sleepy={sleepy}
+            sad={sad}
+            mood={mood}
+            eyeStyle={d.eyes}
+            eyeColor={d.eyeColor}
+            blushColor={d.blushColor}
+          />
         )}
-        {[0, 1, 2].map((i) => (
-          <mesh
-            key={i}
-            position={[0, 1.2 - i * 0.36, -0.51]}
-            rotation={[-0.4, 0, 0]}
-          >
-            <coneGeometry args={[0.14 - i * 0.02, 0.29, 12]} />
-            <Surface color={d.accent} roughness={0.8} glossRoughness={0.14} />
-          </mesh>
-        ))}
+        {spineStyle !== "none" &&
+          [0, 1, 2].map((i) =>
+            spineStyle === "rounded" ? (
+              <Ball
+                key={i}
+                at={[0, 1.2 - i * 0.36, -0.52]}
+                scale={[0.13 - i * 0.015, 0.13 - i * 0.015, 0.13]}
+                color={d.accent}
+              />
+            ) : spineStyle === "crystal" ? (
+              <mesh
+                key={i}
+                position={[0, 1.2 - i * 0.36, -0.53]}
+                rotation={[-0.4, 0, 0]}
+                scale={[0.12 - i * 0.015, 0.2, 0.12]}
+              >
+                <octahedronGeometry args={[1, 0]} />
+                <Surface
+                  color={hornTint}
+                  roughness={0.25}
+                  metalness={0.18}
+                  glossRoughness={0.06}
+                />
+              </mesh>
+            ) : (
+              <mesh
+                key={i}
+                position={[0, 1.2 - i * 0.36, -0.51]}
+                rotation={[-0.4, 0, 0]}
+              >
+                <coneGeometry args={[0.14 - i * 0.02, 0.29, 12]} />
+                <Surface
+                  color={d.accent}
+                  roughness={0.8}
+                  glossRoughness={0.14}
+                />
+              </mesh>
+            ),
+          )}
         <Accessories design={d} />
         {aura ? (
           <>
