@@ -163,29 +163,42 @@ export default function Home() {
           </View>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Toggle color theme"
-          onPress={() =>
-            update((prev) => ({
-              ...prev,
-              preferences: {
-                ...prev.preferences,
-                dark: !prev.preferences.dark,
-              },
-            }))
-          }
-          style={[
-            styles.themeCircle,
-            { backgroundColor: c.card, borderColor: c.line },
-          ]}
-        >
-          <Feather
-            name={s.preferences.dark ? "moon" : "sun"}
-            size={18}
-            color={c.accent}
-          />
-        </Pressable>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open AR Filter Camera"
+            onPress={() => router.push("/camera")}
+            style={[
+              styles.themeCircle,
+              { backgroundColor: c.card, borderColor: c.line },
+            ]}
+          >
+            <Feather name="camera" size={18} color={c.accent} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Toggle color theme"
+            onPress={() =>
+              update((prev) => ({
+                ...prev,
+                preferences: {
+                  ...prev.preferences,
+                  dark: !prev.preferences.dark,
+                },
+              }))
+            }
+            style={[
+              styles.themeCircle,
+              { backgroundColor: c.card, borderColor: c.line },
+            ]}
+          >
+            <Feather
+              name={s.preferences.dark ? "moon" : "sun"}
+              size={18}
+              color={c.accent}
+            />
+          </Pressable>
+        </View>
       </Row>
 
       {/* Greeting */}

@@ -109,11 +109,23 @@ export default function Memories() {
         ))}
       </View>
 
-      <Button
-        accent
-        title="+  Keep a memory"
-        onPress={() => router.push("/memory")}
-      />
+      <Row style={{ gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Button
+            accent
+            title="+  Keep a memory"
+            onPress={() => router.push("/memory")}
+          />
+        </View>
+        <View style={{ flex: 0.72 }}>
+          <Button
+            secondary
+            icon="camera"
+            title="AR Camera"
+            onPress={() => router.push("/camera")}
+          />
+        </View>
+      </Row>
 
       <Chips
         items={[

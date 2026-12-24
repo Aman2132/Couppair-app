@@ -16,6 +16,7 @@
     "android": {
       "package": "com.couppair.app",
       "versionCode": 1,
+      "permissions": ["android.permission.CAMERA"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/couppair-dragon-adaptive.png",
         "backgroundColor": "#FFF6E6",
@@ -40,7 +41,7 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": false,
+          "cameraPermission": "Take cozy couple photos with live AR filters.",
           "photosPermission": "Choose photos to keep in your local memories.",
           "microphonePermission": false
         }

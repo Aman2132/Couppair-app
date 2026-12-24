@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { closeEditor } from "../services/navigation";
 import {
   Badge,
@@ -24,17 +24,24 @@ import { localDate, validDate } from "../domain/dates";
 import { addDaysYmd } from "../domain/couples";
 
 export default function MemoryEditor() {
-  const { id, placeId } = useLocalSearchParams<{
+  const { id, placeId, photoUri, suggestedTitle } = useLocalSearchParams<{
     id?: string;
     placeId?: string;
+    photoUri?: string;
+    suggestedTitle?: string;
   }>();
   const { state, update, notify } = useNest();
   const c = useColors();
   const existing = state.memories.find((m) => m.id === id);
-  const [title, setTitle] = useState(existing?.title || "");
+  const [title, setTitle] = useState(
+    existing?.title ||
+      (typeof suggestedTitle === "string" ? suggestedTitle : ""),
+  );
   const [note, setNote] = useState(existing?.note || "");
   const [date, setDate] = useState(existing?.date || localDate());
-  const [photo, setPhoto] = useState(existing?.photo);
+  const [photo, setPhoto] = useState(
+    existing?.photo || (typeof photoUri === "string" ? photoUri : undefined),
+  );
   const [sticker, setSticker] = useState(existing?.sticker || "Little love");
   const [unlockDate, setUnlockDate] = useState(existing?.unlockDate || "");
   const [selectedPlace, setSelectedPlace] = useState(
@@ -207,6 +214,12 @@ export default function MemoryEditor() {
             />
           </>
         ) : null}
+        <Button
+          secondary
+          icon="camera"
+          title="Take AR filter photo"
+          onPress={() => router.push("/camera")}
+        />
         <Button
           secondary
           icon="image"
